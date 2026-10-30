@@ -100,6 +100,32 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (ev) => {
 syncTheme();
 
 // ---------------------------------------------------------------------------
+// Syllabus tag tooltips: hover and focus are handled in CSS; taps toggle them,
+// Escape or a tap elsewhere closes them. Tooltips open towards the roomier side.
+// ---------------------------------------------------------------------------
+
+const closeTips = (except) => document.querySelectorAll('.tag[aria-expanded="true"]').forEach((t) => t !== except && t.setAttribute("aria-expanded", "false"));
+const placeTip = (tag) => tag.parentElement.classList.toggle("flip", tag.getBoundingClientRect().left > innerWidth / 2);
+document.addEventListener("click", (ev) => {
+  const tag = ev.target.closest(".tag");
+  closeTips(tag);
+  if (tag) {
+    tag.parentElement.classList.remove("hush");
+    placeTip(tag);
+    tag.setAttribute("aria-expanded", String(tag.getAttribute("aria-expanded") !== "true"));
+  }
+});
+document.addEventListener("pointerover", (ev) => { const t = ev.target.closest?.(".tag"); if (t) placeTip(t); });
+document.addEventListener("focusin", (ev) => { if (ev.target.matches?.(".tag")) placeTip(ev.target); });
+document.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Escape") return;
+  const open = document.querySelector('.tag[aria-expanded="true"]') || (document.activeElement?.matches(".tag") && document.activeElement);
+  if (open) { closeTips(); open.parentElement.classList.add("hush"); }
+});
+document.addEventListener("focusout", (ev) => ev.target.closest?.(".tag-wrap")?.classList.remove("hush"));
+document.addEventListener("pointerout", (ev) => ev.target.closest?.(".tag-wrap")?.classList.remove("hush"));
+
+// ---------------------------------------------------------------------------
 // Presentation mode: large type for a projector, admin panels hidden. Press P.
 // ---------------------------------------------------------------------------
 
@@ -538,10 +564,26 @@ const METHOD_COLOR = Object.fromEntries(METHODS.map((m) => [m.key, m.color]));
 const METHOD_NAME = Object.fromEntries(METHODS.map((m) => [m.key, m.name]));
 
 // One numbered step of the results story.
-function step(id, n, title, body, { sub = "", extra = "" } = {}) {
+// Syllabus units (MM0705) and the one-line concept each section relies on.
+const UNITS = {
+  1: "Unit 1: Proof of correctness",
+  2: "Unit 2: Counting",
+  6: "Unit 6: Graph theory",
+};
+
+// A small tag whose tooltip opens on hover, keyboard focus or tap.
+let tipCount = 0;
+function syllabusTag(unit, tip) {
+  const tid = `tip-${++tipCount}`;
+  return `<span class="tag-wrap"><button type="button" class="tag" data-unit="${unit}" aria-describedby="${tid}" aria-expanded="false">${UNITS[unit]}</button><span class="tip" role="tooltip" id="${tid}">${tip}</span></span>`;
+}
+
+// One numbered step of the results story. `tags` is a list of [unit, tooltip].
+function step(id, n, title, body, { sub = "", tags = [] } = {}) {
   return `<section class="section step" id="${id}" aria-labelledby="${id}-h">
     <div class="section-head">
-      <h2 id="${id}-h"><span class="step-num" aria-hidden="true">${n}</span>${title}</h2>${extra}
+      <h2 id="${id}-h"><span class="step-num" aria-hidden="true">${n}</span>${title}</h2>
+      ${tags.length ? `<div class="tags">${tags.map(([u, tip]) => syllabusTag(u, tip)).join("")}</div>` : ""}
     </div>
     ${sub ? `<p class="muted step-sub">${sub}</p>` : ""}${body}
   </section>`;
@@ -934,22 +976,28 @@ async function renderResults(id, { keep = false } = {}) {
     ${live.id === id ? livePanelHTML() : ""}
     ${banner}
 
-    ${step("winners", ++n, "Who won under each method?", `<div class="grid grid-4">${methodCards}</div>`)}
+    ${step("winners", ++n, "Who won under each method?", `<div class="grid grid-4">${methodCards}</div>`, { tags: [
+      [2, "Four different rules for counting the same multiset of rankings: first-place tallies, weighted position sums, repeated recounts and pairwise comparisons."]] })}
 
     ${v ? `
     ${step("why", ++n, r.methods_agree ? "Why do the methods agree?" : "Why do the methods disagree?", story,
-      { sub: "Generated from these ballots: every number below comes from the tables further down." })}
+      { sub: "Generated from these ballots: every number below comes from the tables further down.", tags: [
+        [6, "“Loses every head-to-head contest” means in-degree n − 1 in the tournament graph; a Condorcet winner has out-degree n − 1."]] })}
 
-    ${step("counted", ++n, "How each method counted", counted)}
+    ${step("counted", ++n, "How each method counted", counted, { tags: [
+      [2, "Borda is a weighted sum over positions: each ballot hands out 0 + 1 + … + (n − 1) = n(n − 1)/2 points in total."]] })}
 
-    ${step("graph", ++n, "Head-to-head: the tournament graph", graph,
-      { extra: `<span class="muted small">Edge a → b means a majority prefers a to b</span>` })}
+    ${step("graph", ++n, "Head-to-head: the tournament graph", graph, {
+      sub: "Edge a → b means a majority of voters prefer a to b. The pairwise matrix below is its weighted adjacency matrix.",
+      tags: [[6, "A tournament is a complete directed graph: out-degree counts wins, a directed cycle is a Condorcet paradox, and Rédei's theorem guarantees a Hamiltonian path."]] })}
     ` : ""}
 
-    ${step("counting", ++n, "Counting the possibilities", counting)}
+    ${step("counting", ++n, "Counting the possibilities", counting, { tags: [
+      [2, "Permutations (n!), balls into bins (C(n! + v − 1, v)), pairs (C(n, 2)) and the 2^C(n, 2) ways to orient every edge of Kₙ."]] })}
 
     ${step("proofs", ++n, "Proof of correct counting", proofs,
-      { sub: "Each invariant below is a theorem about any valid set of ballots. If the tally code had a bug, at least one would fail." })}
+      { sub: "Each invariant below is a theorem about any valid set of ballots. If the tally code had a bug, at least one would fail.", tags: [
+        [1, "Invariants that hold for every valid input, such as Σ out-degree = Σ in-degree = |E|, are re-checked on every page load: a run-time proof that the tally is correct."]] })}
 
     ${admin}`;
 

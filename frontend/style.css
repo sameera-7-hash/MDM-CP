@@ -238,6 +238,29 @@ td.lose { color: var(--ink-3); }
 td.self { background: repeating-linear-gradient(45deg, transparent 0 4px, var(--rule) 4px 5px); }
 td.elim { color: var(--stamp); text-decoration: line-through; }
 
+/* Syllabus tags */
+.step > .section-head { align-items: center; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag-wrap { position: relative; display: inline-block; }
+.tag {
+  font: 500 .74rem var(--mono); letter-spacing: .02em; color: var(--ink-2); background: var(--card);
+  border: 1px solid var(--rule-strong); border-radius: 999px; padding: 3px 10px; cursor: help;
+}
+.tag::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: var(--u); }
+.tag[data-unit="1"] { --u: var(--green); }
+.tag[data-unit="2"] { --u: var(--m-borda); }
+.tag[data-unit="6"] { --u: var(--indigo); }
+.tag:hover, .tag[aria-expanded="true"] { border-color: var(--ink-3); color: var(--ink); }
+.tip {
+  position: absolute; top: calc(100% + 8px); left: 0; z-index: 20; width: max-content; max-width: min(320px, calc(100vw - 40px));
+  background: var(--ink); color: var(--paper); font: .84rem/1.45 var(--sans); padding: 9px 12px; border-radius: 8px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / .18); opacity: 0; visibility: hidden; transform: translateY(-4px);
+  transition: opacity .15s, transform .15s, visibility .15s; pointer-events: none;
+}
+.tag-wrap.flip .tip { left: auto; right: 0; }
+.tag-wrap:hover .tip, .tag:focus-visible + .tip, .tag[aria-expanded="true"] + .tip { opacity: 1; visibility: visible; transform: none; }
+.tag-wrap.hush .tip { opacity: 0; visibility: hidden; }
+
 /* Presentation mode: bigger type and charts for a projector, admin panels hidden.
    Most sizes are in rem, so raising the root size scales nearly everything. */
 :root.present { font-size: 19px; }
