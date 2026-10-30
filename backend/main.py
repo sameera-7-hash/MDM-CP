@@ -1,0 +1,175 @@
+"""FairVote API. Run from the project root with:
+
+    uvicorn backend.main:app --reload
+
+then open http://localhost:8000
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, field_validator
+
+from . import storage
+from .demos import DEMOS
+from .voting import analyze, validate_ballot
+
+MAX_CANDIDATES = 8
+MAX_BULK_BALLOTS = 10_000
+
+app = FastAPI(title="FairVote", version="1.0.0",
+              description="Ranked-choice election analyzer using tournament graphs and combinatorics.")
+
+
+# ---------------------------------------------------------------------------
+# Request models
+# ---------------------------------------------------------------------------
+
+class ElectionIn(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    description: str = Field(default="", max_length=300)
+    candidates: list[str]
+
+    @field_validator("title", "description")
+    @classmethod
+    def strip(cls, v: str) -> str:
+        return v.strip()
+
+    @field_validator("candidates")
+    @classmethod
+    def check_candidates(cls, v: list[str]) -> list[str]:
+        names = [c.strip() for c in v if c.strip()]
+        if not 2 <= len(names) <= MAX_CANDIDATES:
+            raise ValueError(f"Enter between 2 and {MAX_CANDIDATES} candidates.")
+        if len({n.lower() for n in names}) != len(names):
+            raise ValueError("Candidate names must be unique.")
+        if any(len(n) > 40 for n in names):
+            raise ValueError("Candidate names must be 40 characters or fewer.")
+        return names
+
+
+class BallotIn(BaseModel):
+    ranking: list[str]
+    voter_id: str | None = Field(default=None, max_length=64)
+
+
+class BulkItem(BaseModel):
+    ranking: list[str]
+    count: int = Field(ge=1, le=MAX_BULK_BALLOTS)
+
+
+class BulkIn(BaseModel):
+    ballots: list[BulkItem] = Field(min_length=1)
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _public(e: dict) -> dict:
+    """Election without the raw ballots or voter hashes."""
+    return {"id": e["id"], "title": e["title"], "description": e.get("description", ""),
+            "candidates": e["candidates"], "ballot_count": len(e["ballots"]),
+            "created_at": e["created_at"]}
+
+
+def _get_or_404(eid: str) -> dict:
+    e = storage.get_election(eid)
+    if e is None:
+        raise HTTPException(404, "Election not found.")
+    return e
+
+
+def _check(ranking: list[str], candidates: list[str]) -> None:
+    try:
+        validate_ballot(ranking, candidates)
+    except ValueError as err:
+        raise HTTPException(422, str(err))
+
+
+# ---------------------------------------------------------------------------
+# Routes
+# ---------------------------------------------------------------------------
+
+@app.get("/api/health")
+def health():
+    return {"status": "ok"}
+
+
+@app.get("/api/elections")
+def list_elections():
+    return storage.list_elections()
+
+
+@app.post("/api/elections", status_code=201)
+def create_election(body: ElectionIn):
+    return _public(storage.create_election(body.title, body.candidates, body.description))
+
+
+@app.get("/api/elections/{eid}")
+def get_election(eid: str):
+    return _public(_get_or_404(eid))
+
+
+@app.delete("/api/elections/{eid}", status_code=204)
+def delete_election(eid: str):
+    if not storage.delete_election(eid):
+        raise HTTPException(404, "Election not found.")
+
+
+@app.post("/api/elections/{eid}/ballots", status_code=201)
+def cast_ballot(eid: str, body: BallotIn):
+    e = _get_or_404(eid)
+    _check(body.ranking, e["candidates"])
+    try:
+        e = storage.add_ballots(eid, [body.ranking], voter_id=body.voter_id or None)
+    except ValueError as err:
+        raise HTTPException(409, str(err))
+    return {"ballot_count": len(e["ballots"])}
+
+
+@app.post("/api/elections/{eid}/ballots/bulk", status_code=201)
+def cast_bulk(eid: str, body: BulkIn):
+    e = _get_or_404(eid)
+    if sum(item.count for item in body.ballots) > MAX_BULK_BALLOTS:
+        raise HTTPException(422, f"At most {MAX_BULK_BALLOTS} ballots per upload.")
+    rankings = []
+    for item in body.ballots:
+        _check(item.ranking, e["candidates"])
+        rankings.extend([item.ranking] * item.count)
+    e = storage.add_ballots(eid, rankings)
+    return {"ballot_count": len(e["ballots"])}
+
+
+@app.delete("/api/elections/{eid}/ballots")
+def clear_ballots(eid: str):
+    _get_or_404(eid)
+    return _public(storage.clear_ballots(eid))
+
+
+@app.get("/api/elections/{eid}/results")
+def results(eid: str):
+    e = _get_or_404(eid)
+    return {"election": _public(e), **analyze(e["candidates"], e["ballots"])}
+
+
+@app.get("/api/demos")
+def list_demos():
+    return [{"key": k, "title": d["title"], "description": d["description"]} for k, d in DEMOS.items()]
+
+
+@app.post("/api/demos/{key}", status_code=201)
+def load_demo(key: str):
+    demo = DEMOS.get(key)
+    if demo is None:
+        raise HTTPException(404, "Demo not found.")
+    e = storage.create_election(demo["title"], demo["candidates"], demo["description"])
+    rankings = [r for r, count in demo["profile"] for _ in range(count)]
+    return _public(storage.add_ballots(e["id"], rankings))
+
+
+# The frontend is served from the same server, so one command runs everything.
+FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
+app.mount("/", StaticFiles(directory=FRONTEND, html=True), name="frontend")
