@@ -64,7 +64,11 @@ const timeAgo = (t) => {
 
 async function route() {
   const hash = location.hash.slice(1) || "/";
-  document.querySelectorAll(".nav a").forEach((a) => a.classList.toggle("active", a.getAttribute("href") === `#${hash}`));
+  document.querySelectorAll(".nav a").forEach((a) => {
+    const here = a.getAttribute("href") === `#${hash}`;
+    a.classList.toggle("active", here);
+    if (here) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  });
   const m = hash.match(/^\/e\/([\w-]+)\/(vote|results)$/);
   if (!(m && m[2] === "results" && m[1] === live.id)) stopLive();
   try {
@@ -76,8 +80,16 @@ async function route() {
     app.innerHTML = `<div class="card empty"><h2>Couldn't load this page</h2><p>${esc(err.message)}</p><a class="btn" href="#/">Back to elections</a></div>`;
   }
   window.scrollTo(0, 0);
+  // Name the page and move focus to it, so screen readers announce the new view.
+  const h1 = app.querySelector("h1, h2");
+  document.title = h1 ? `${h1.textContent.trim()} · FairVote` : "FairVote";
+  if (route.ran) app.focus({ preventScroll: true });
+  route.ran = true;
 }
-window.addEventListener("hashchange", route);
+window.addEventListener("hashchange", (ev) => {
+  if (location.hash === "#app") { history.replaceState(null, "", ev.oldURL); app.focus(); return; }
+  route();
+});
 window.addEventListener("DOMContentLoaded", route);
 
 // ---------------------------------------------------------------------------
@@ -168,10 +180,12 @@ async function renderHome() {
           <label for="title">Title</label>
           <input type="text" id="title" placeholder="Class representative, 2nd year CS" maxlength="120" />
         </div>
-        <label>Candidates <span class="muted small">(2 to 8)</span></label>
-        <div id="cand-list"></div>
+        <fieldset>
+          <legend>Candidates <span class="muted small">(2 to 8)</span></legend>
+          <div id="cand-list"></div>
+        </fieldset>
         <button type="button" class="btn btn-ghost btn-sm" id="add-cand">+ Add candidate</button>
-        <div class="error" id="create-error"></div>
+        <div class="error" id="create-error" role="alert"></div>
         <div class="actions"><button class="btn btn-primary" type="submit">Create election</button></div>
       </form>
 
@@ -214,8 +228,9 @@ async function renderHome() {
     if (list.children.length >= 8) return toast("Up to 8 candidates.", true);
     const row = document.createElement("div");
     row.className = "row field";
-    row.innerHTML = `<input type="text" class="cand" maxlength="40" placeholder="Candidate ${list.children.length + 1}" value="${esc(value)}" />
-      <button type="button" class="btn btn-icon btn-ghost" aria-label="Remove candidate">×</button>`;
+    const k = list.children.length + 1;
+    row.innerHTML = `<input type="text" class="cand" maxlength="40" placeholder="Candidate ${k}" aria-label="Candidate ${k}" value="${esc(value)}" />
+      <button type="button" class="btn btn-icon btn-ghost" aria-label="Remove candidate ${k}">×</button>`;
     row.querySelector("button").onclick = () => {
       if (list.children.length > 2) row.remove();
       else toast("An election needs at least 2 candidates.", true);
@@ -827,7 +842,7 @@ function livePanelHTML() {
         <h2>Scan to vote</h2>
         <p class="live-url mono" id="live-url">Finding this computer's address…</p>
         <p class="live-warn" id="live-warn" hidden></p>
-        <p class="muted small" id="live-status" role="status">Results refresh every 3 seconds.</p>
+        <p class="muted small" id="live-status">Results refresh every 3 seconds.</p>
         <div class="actions">
           <button type="button" class="btn btn-primary" id="qr-big">Show QR full screen</button>
           <button type="button" class="btn" id="copy-live">Copy link</button>
