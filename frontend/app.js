@@ -521,6 +521,120 @@ function step(id, n, title, body, { sub = "", extra = "" } = {}) {
   </section>`;
 }
 
+// ---------------------------------------------------------------------------
+// Instant runoff, one round at a time
+// ---------------------------------------------------------------------------
+
+// Remembered per election so a live refresh doesn't jump back to round 1.
+const irvStep = {};
+
+function irvStepper(r, C) {
+  const rounds = r.instant_runoff.rounds;
+  if (!rounds.length) return `<p class="muted">No rounds yet.</p>`;
+  const order = [...C].sort((a, b) => rounds[0].counts[b] - rounds[0].counts[a]);
+  const v = r.election.ballot_count, maj = rounds[0].majority_needed;
+  return `
+    <div class="irv" id="irv" style="--maj:${(maj / v) * 100}%">
+      <div class="irv-head">
+        <div class="irv-round" aria-hidden="true"></div>
+        <div class="row">
+          <button type="button" class="btn btn-sm" data-irv="-1">← Previous</button>
+          <button type="button" class="btn btn-sm btn-primary" data-irv="1">Next round →</button>
+        </div>
+      </div>
+      <div class="irv-scale" aria-hidden="true"><span>0</span><span class="maj-label">majority: ${maj}</span><span>${v}</span></div>
+      <div class="irv-bars">${order.map((c) => `
+        <div class="irv-row" data-c="${esc(c)}">
+          <span class="name">${esc(c)}</span>
+          <div class="track"><div class="base"></div><div class="gain"></div></div>
+          <span class="val"><span class="n"></span><span class="plus"></span></span>
+        </div>`).join("")}
+      </div>
+      <p class="irv-say" aria-live="polite"></p>
+      <details class="irv-table"><summary>All rounds as a table</summary>${irvTableHTML(r, C)}</details>
+    </div>`;
+}
+
+function irvTableHTML(r, C) {
+  const rounds = r.instant_runoff.rounds;
+  return `
+    <div class="table-wrap"><table>
+      <thead><tr><th scope="col">Candidate</th>${rounds.map((_, i) => `<th scope="col" class="num">Round ${i + 1}</th>`).join("")}</tr></thead>
+      <tbody>${C.map((c) => `<tr><th scope="row">${esc(c)}</th>${rounds.map((rd) => {
+        if (!(c in rd.counts)) return `<td class="num lose">—</td>`;
+        const cls = rd.eliminated === c ? "elim" : r.instant_runoff.winners.includes(c) && rd === rounds.at(-1) ? "win" : "";
+        return `<td class="num ${cls}">${rd.counts[c]}</td>`;
+      }).join("")}</tr>`).join("")}</tbody>
+    </table></div>
+    <p class="muted small note">Majority needed: ${rounds[0].majority_needed}. Struck-through numbers were eliminated that round${rounds.some((x) => x.tie_break) ? "; a tie for last place was broken by lowest Borda score" : ""}.</p>`;
+}
+
+function bindIRV(id, r) {
+  const box = document.getElementById("irv");
+  if (!box) return;
+  const rounds = r.instant_runoff.rounds, winners = r.instant_runoff.winners, v = r.election.ballot_count;
+  const N = rounds.length;
+  const pct = (x) => `${(x / v) * 100}%`;
+  const ballots = (n) => `${n} ballot${n === 1 ? "" : "s"}`;
+
+  const say = (k) => {
+    const rd = rounds[k], total = Object.values(rd.counts).reduce((a, b) => a + b, 0);
+    let s;
+    if (k === 0) {
+      s = `Every ballot counts for its first choice. A majority means at least ${rd.majority_needed} of ${total}.`;
+    } else {
+      const gone = rounds[k - 1].eliminated, prev = rounds[k - 1].counts;
+      const moves = Object.keys(rd.counts).filter((c) => rd.counts[c] > prev[c])
+        .map((c) => `+${rd.counts[c] - prev[c]} to <strong>${esc(c)}</strong>`);
+      s = `<strong>${esc(gone)}</strong>'s ${ballots(prev[gone])} move to each voter's next choice still in the race: ${moves.join(", ")}.`;
+    }
+    if (rd.eliminated) {
+      s += ` Nobody has a majority, so <strong>${esc(rd.eliminated)}</strong>, with the fewest votes (${rd.counts[rd.eliminated]}), is eliminated${rd.tie_break ? " (a tie for last place, broken by lowest Borda score)" : ""}.`;
+    } else if (winners.length === 1) {
+      const w = winners[0];
+      s += ` <strong>${esc(w)}</strong> has ${rd.counts[w]} of ${total}, a majority. <strong>${esc(w)}</strong> wins.`;
+    } else {
+      s += ` Everyone left is tied, so instant runoff ends in a tie between ${winners.map((w) => `<strong>${esc(w)}</strong>`).join(" and ")}.`;
+    }
+    return s;
+  };
+
+  const show = (k) => {
+    irvStep[id] = k;
+    const rd = rounds[k], prev = k ? rounds[k - 1].counts : null;
+    box.querySelector(".irv-round").innerHTML = `<strong>Round ${k + 1}</strong> of ${N}`;
+    box.querySelectorAll(".irv-row").forEach((row) => {
+      const c = row.dataset.c, inRace = c in rd.counts;
+      const now = inRace ? rd.counts[c] : 0, gain = inRace && prev ? now - prev[c] : 0;
+      row.querySelector(".base").style.width = pct(now - gain);
+      row.querySelector(".gain").style.width = pct(gain);
+      row.querySelector(".n").textContent = inRace ? now : "out";
+      row.querySelector(".plus").textContent = gain ? `+${gain}` : "";
+      row.classList.toggle("out", !inRace);
+      row.classList.toggle("elim", rd.eliminated === c);
+      row.classList.toggle("win", !rd.eliminated && winners.includes(c));
+    });
+    box.querySelector(".irv-say").innerHTML = `<span class="sr-only">Round ${k + 1} of ${N}. </span>${say(k)}`;
+    box.querySelector('[data-irv="-1"]').disabled = k === 0;
+    box.querySelector('[data-irv="1"]').disabled = k === N - 1;
+  };
+
+  const go = (d) => {
+    const k = Math.max(0, Math.min(N - 1, (irvStep[id] ?? 0) + d));
+    if (k === irvStep[id]) return;
+    show(k);
+    // A disabled button drops keyboard focus, so hand it to the other one.
+    if (document.activeElement?.disabled) box.querySelector(`[data-irv="${k === 0 ? 1 : -1}"]`).focus();
+  };
+  box.querySelectorAll("[data-irv]").forEach((b) => (b.onclick = () => go(+b.dataset.irv)));
+  box.addEventListener("keydown", (ev) => {
+    if (ev.target.closest("details")) return;
+    if (ev.key === "ArrowRight") { ev.preventDefault(); go(1); }
+    if (ev.key === "ArrowLeft") { ev.preventDefault(); go(-1); }
+  });
+  show(Math.min(irvStep[id] ?? 0, N - 1));
+}
+
 async function renderResults(id) {
   const r = await api(`/elections/${id}/results`);
   const e = r.election, C = e.candidates, t = r.tournament, k = r.combinatorics, v = e.ballot_count;
@@ -547,17 +661,6 @@ async function renderResults(id) {
         <p>${emphasise(p.text, C)}</p>
       </li>`).join("")}
     </ul>` : "";
-
-  const irvTable = r.instant_runoff.rounds.length ? `
-    <div class="table-wrap"><table>
-      <thead><tr><th scope="col">Candidate</th>${r.instant_runoff.rounds.map((_, i) => `<th scope="col" class="num">Round ${i + 1}</th>`).join("")}</tr></thead>
-      <tbody>${C.map((c) => `<tr><th scope="row">${esc(c)}</th>${r.instant_runoff.rounds.map((rd) => {
-        if (!(c in rd.counts)) return `<td class="num lose">—</td>`;
-        const cls = rd.eliminated === c ? "elim" : r.instant_runoff.winners.includes(c) && rd === r.instant_runoff.rounds.at(-1) ? "win" : "";
-        return `<td class="num ${cls}">${rd.counts[c]}</td>`;
-      }).join("")}</tr>`).join("")}</tbody>
-    </table></div>
-    <p class="muted small note">Majority needed: ${r.instant_runoff.rounds[0].majority_needed}. Struck-through numbers were eliminated that round${r.instant_runoff.rounds.some((x) => x.tie_break) ? "; a tie for last place was broken by lowest Borda score" : ""}.</p>` : `<p class="muted">No rounds yet.</p>`;
 
   const matrix = `
     <div class="table-wrap"><table>
@@ -589,7 +692,7 @@ async function renderResults(id) {
       <div class="card"><h3>Plurality</h3><p class="muted small">First-choice votes only.</p>${bars(r.plurality.scores, r.plurality.winners, "var(--m-plurality)")}</div>
       <div class="card"><h3>Borda count</h3><p class="muted small">Rank i (from 0) earns n − 1 − i points. Total = v·n(n−1)/2 = ${v * C.length * (C.length - 1) / 2}.</p>${bars(r.borda.scores, r.borda.winners, "var(--m-borda)")}</div>
     </div>
-    <div class="card irv-card"><h3>Instant runoff rounds</h3>${irvTable}</div>`;
+    <div class="card irv-card"><h3>Instant runoff, round by round</h3>${irvStepper(r, C)}</div>`;
 
   const graph = `
     <div class="card graph-wrap">
@@ -668,6 +771,7 @@ async function renderResults(id) {
     ${admin}`;
 
   if (v) bindGraph(document.getElementById("graph-box"), C, t);
+  bindIRV(id, r);
   document.getElementById("refresh").onclick = () => renderResults(id);
   document.getElementById("copy-link").onclick = async () => {
     try { await navigator.clipboard.writeText(`${location.origin}/#/e/${id}/vote`); toast("Link copied"); }
