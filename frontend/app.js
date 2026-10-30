@@ -169,7 +169,7 @@ async function renderHome() {
   app.innerHTML = `
     <section class="hero">
       <div class="eyebrow">Ranked-choice election analyzer</div>
-      <h1>Same ballots, different winners.</h1>
+      <h1>Same ballots, <span class="hl">different winners.</span></h1>
       <p>Voters rank every candidate. FairVote counts the ballots four different ways, draws the head-to-head tournament graph, and checks its own arithmetic, so you can see exactly when and why "the winner" depends on the rules.</p>
     </section>
 

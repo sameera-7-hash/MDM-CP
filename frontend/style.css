@@ -482,3 +482,59 @@ details.card[open] summary { margin-bottom: 12px; }
   .nav .btn-icon { width: 32px; height: 32px; }
 }
 @media (max-width: 380px) { .brand-name { display: none; } }
+
+/* ---------------------------------------------------------------------------
+   Visual polish: softer depth, tinted method surfaces, livelier accents.
+   --------------------------------------------------------------------------- */
+:root { --radius: 12px; --shadow: 0 1px 2px rgb(27 33 48 / .04), 0 6px 16px -8px rgb(27 33 48 / .14); }
+:root[data-theme="dark"] { --shadow: 0 8px 20px -10px rgb(0 0 0 / .7); }
+body {
+  background:
+    radial-gradient(1100px 520px at 90% -12%, color-mix(in srgb, var(--stamp) 8%, transparent), transparent 70%),
+    radial-gradient(900px 520px at -12% 6%, color-mix(in srgb, var(--indigo) 7%, transparent), transparent 70%),
+    var(--paper);
+  background-attachment: fixed;
+}
+.topbar { border-bottom-color: color-mix(in srgb, var(--rule) 70%, transparent); }
+.card { transition: box-shadow .2s, transform .2s, border-color .2s; }
+
+/* Home */
+.hero h1 { font-size: clamp(2.2rem, 5.4vw, 3.5rem); letter-spacing: -.02em; }
+.hero { max-width: 900px; }
+.hero p { max-width: 720px; }
+.hl { background: linear-gradient(transparent 74%, color-mix(in srgb, var(--stamp) 30%, transparent) 74%, color-mix(in srgb, var(--stamp) 30%, transparent) 92%, transparent 92%); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.demo-tile { box-shadow: inset 0 3px 0 var(--accent, var(--indigo)), var(--shadow); }
+.grid > .demo-tile:nth-child(1) { --accent: var(--m-plurality); }
+.grid > .demo-tile:nth-child(2) { --accent: var(--m-condorcet); }
+.grid > .demo-tile:nth-child(3) { --accent: var(--m-irv); }
+.demo-tile:hover { transform: translateY(-2px); box-shadow: inset 0 3px 0 var(--accent, var(--indigo)), 0 14px 28px -14px rgb(27 33 48 / .35); }
+.demo-tile .go { transition: letter-spacing .2s; }
+.demo-tile:hover .go { letter-spacing: .01em; }
+.election-list li { transition: background .15s; border-radius: 8px; }
+.btn-primary { box-shadow: 0 1px 0 rgb(255 255 255 / .08) inset, 0 4px 10px -6px rgb(27 33 48 / .5); }
+.btn-primary:hover { opacity: 1; transform: translateY(-1px); }
+
+/* Results */
+.step h2 { font-size: 1.5rem; }
+.step-num { background: var(--stamp); color: var(--card); border-color: var(--stamp); font-weight: 600; }
+.banner { border-left-width: 4px !important; }
+.banner.warn { border-left-color: var(--stamp) !important; }
+.banner.ok { border-left-color: var(--green) !important; }
+.banner.info { border-left-color: var(--indigo) !important; }
+.banner strong { font-size: 1.05rem; margin-bottom: 2px; }
+.method-card {
+  border-top: 1px solid var(--rule);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--m) 10%, var(--card)), var(--card) 75%);
+  box-shadow: inset 0 4px 0 var(--m), var(--shadow);
+}
+.method-card .winner { font-size: 1.9rem; letter-spacing: -.01em; }
+.story li { background: linear-gradient(90deg, color-mix(in srgb, var(--m) 8%, var(--card)), var(--card) 45%); }
+.bar-track { height: 24px; border-radius: 999px; }
+.bar-fill { border-radius: 999px; background: linear-gradient(90deg, color-mix(in srgb, var(--m) 72%, var(--card)), var(--m)); }
+.bar-row.win .val { font-weight: 600; }
+.irv-row .track { border-radius: 999px; }
+.stat { background: var(--card); box-shadow: var(--shadow); }
+.stat .v { color: var(--ink); }
+.live-panel { background: linear-gradient(120deg, color-mix(in srgb, var(--green) 8%, var(--card)), var(--card) 55%); }
+.footer { border-top: 1px solid color-mix(in srgb, var(--rule) 70%, transparent); padding-top: 1.2rem; }
+@media (prefers-reduced-motion: reduce) { .card, .demo-tile:hover, .btn-primary:hover { transition: none; transform: none; } }
