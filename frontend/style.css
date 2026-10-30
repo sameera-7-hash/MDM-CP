@@ -162,26 +162,42 @@ input:focus, textarea:focus, button:focus-visible, a:focus-visible { outline: 2p
 }
 .rank-list { list-style: none; padding: 0; margin: 18px 0; position: relative; }
 .rank-item {
-  display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin-bottom: 8px;
+  display: flex; align-items: center; gap: 12px; padding: 8px 6px 8px 12px; margin-bottom: 8px;
   background: var(--paper); border: 1px solid var(--rule); border-radius: 8px;
-  cursor: grab; user-select: none; transition: border-color .15s, background .15s;
+  cursor: grab; user-select: none; -webkit-user-select: none; position: relative;
+  transition: transform .22s cubic-bezier(.2, 0, 0, 1), border-color .15s, background .3s, box-shadow .15s;
 }
-.rank-item.dragging { opacity: .45; }
-.rank-item.over { border-color: var(--indigo); background: var(--indigo-soft); }
+.rank-item.dragging {
+  z-index: 2; cursor: grabbing; transition: box-shadow .15s, border-color .15s;
+  border-color: var(--indigo); background: var(--card); box-shadow: 0 10px 24px rgb(0 0 0 / .16);
+}
+.rank-list.sorting { cursor: grabbing; }
+.rank-item.just-moved { background: var(--indigo-soft); }
 .rank-num {
   width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 50%;
   border: 2px solid var(--ink); font-family: var(--mono); font-weight: 500;
 }
 .rank-item:first-child .rank-num { border-color: var(--stamp); color: var(--stamp); }
-.rank-name { flex: 1; font-weight: 500; }
-.rank-btns { display: flex; gap: 4px; }
-.grip { color: var(--ink-3); font-size: 1.1rem; letter-spacing: -2px; }
-.stamped { text-align: center; padding: 30px 10px; }
+.rank-name { flex: 1; font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+.rank-btns { display: flex; gap: 2px; }
+.rank-btns .btn-icon { width: 40px; height: 40px; font-size: 1.1rem; }
+.rank-btns .btn:disabled { opacity: .3; cursor: default; }
+.grip {
+  display: grid; place-items: center; width: 40px; height: 44px; flex: none; color: var(--ink-2);
+  touch-action: none; cursor: grab; border-radius: 6px;
+}
+.rank-item:hover .grip { color: var(--ink); background: var(--rule); }
+.stamped { text-align: center; padding: 22px 6px; }
+.stamped-h { font-size: 1.35rem; margin: 4px 0 14px; }
 .stamp {
   display: inline-block; font-family: var(--mono); font-weight: 500; letter-spacing: .12em; text-transform: uppercase;
   color: var(--stamp); border: 3px solid var(--stamp); border-radius: 6px; padding: 8px 18px; transform: rotate(-4deg);
-  margin-bottom: 18px;
+  margin-bottom: 14px; outline: none; animation: stamp-in .45s cubic-bezier(.2, 1.4, .4, 1) both;
 }
+@keyframes stamp-in { from { opacity: 0; transform: rotate(-12deg) scale(1.8); } to { opacity: 1; transform: rotate(-4deg) scale(1); } }
+.final-ranking { display: inline-block; text-align: left; margin: 0 0 12px; padding-left: 1.6em; font-weight: 500; }
+.final-ranking li::marker { font-family: var(--mono); color: var(--ink-2); }
+@media (prefers-reduced-motion: reduce) { .stamp { animation: none; } .rank-item { transition: none; } }
 
 /* Results */
 .back { display: inline-block; }

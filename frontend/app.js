@@ -268,80 +268,149 @@ async function renderVote(id) {
       <a href="#/" class="muted small">← All elections</a>
       <div class="ballot-paper" style="margin-top:12px">
         <div class="eyebrow">Official ranked ballot</div>
-        <h1 style="font-size:1.8rem">${esc(e.title)}</h1>
-        <p class="muted small">Drag the candidates, or use the arrows, so your favourite is at the top. Every candidate must be ranked. The starting order is shuffled for each voter.</p>
-        <ol class="rank-list" id="ranks"></ol>
+        <h1 style="font-size:1.8rem" id="ballot-title">${esc(e.title)}</h1>
+        <p class="muted small" id="ballot-help">Drag the candidates, or use the arrows, so your favourite is at the top. On a keyboard, Alt + ↑ / ↓ moves the focused candidate. Every candidate must be ranked. The starting order is shuffled for each voter.</p>
+        <ol class="rank-list" id="ranks" aria-labelledby="ballot-title" aria-describedby="ballot-help"></ol>
+        <p class="sr-only" id="rank-live" aria-live="assertive"></p>
         <div class="field">
           <label for="voter">Voter ID <span class="muted small">(optional, stops double voting; stored only as a hash)</span></label>
-          <input type="text" id="voter" placeholder="22CS1042" maxlength="64" />
+          <input type="text" id="voter" placeholder="22CS1042" maxlength="64" autocomplete="off" />
         </div>
-        <div class="error" id="vote-error"></div>
+        <div class="error" id="vote-error" role="alert"></div>
         <div class="actions">
           <button class="btn btn-primary" id="submit">Cast ballot</button>
           <a class="btn" href="#/e/${id}/results">See results</a>
         </div>
       </div>
-      <p class="muted small" style="text-align:center;margin-top:14px">${e.ballot_count} ballot${e.ballot_count === 1 ? "" : "s"} cast so far</p>
+      <p class="muted small" id="cast-count" style="text-align:center;margin-top:14px">${e.ballot_count} ballot${e.ballot_count === 1 ? "" : "s"} cast so far</p>
     </div>`;
 
   const ol = document.getElementById("ranks");
-  let dragIndex = null;
+  const say = (msg) => (document.getElementById("rank-live").textContent = msg);
 
   const draw = () => {
     ol.innerHTML = order.map((c, i) => `
-      <li class="rank-item" draggable="true" data-i="${i}">
-        <span class="rank-num">${i + 1}</span>
-        <span class="rank-name">${esc(c)}</span>
+      <li class="rank-item" data-c="${esc(c)}">
+        <span class="rank-num" aria-hidden="true">${i + 1}</span>
+        <span class="rank-name">${esc(c)}<span class="sr-only">, rank ${i + 1} of ${order.length}</span></span>
         <span class="rank-btns">
-          <button class="btn btn-icon btn-ghost" data-move="-1" data-i="${i}" aria-label="Move ${esc(c)} up" ${i === 0 ? "disabled" : ""}>↑</button>
-          <button class="btn btn-icon btn-ghost" data-move="1" data-i="${i}" aria-label="Move ${esc(c)} down" ${i === order.length - 1 ? "disabled" : ""}>↓</button>
+          <button class="btn btn-icon btn-ghost" data-move="-1" data-i="${i}" aria-label="Move ${esc(c)} up" aria-keyshortcuts="Alt+ArrowUp" ${i === 0 ? "disabled" : ""}>↑</button>
+          <button class="btn btn-icon btn-ghost" data-move="1" data-i="${i}" aria-label="Move ${esc(c)} down" aria-keyshortcuts="Alt+ArrowDown" ${i === order.length - 1 ? "disabled" : ""}>↓</button>
         </span>
-        <span class="grip" aria-hidden="true">⋮⋮</span>
+        <span class="grip" aria-hidden="true" title="Drag to reorder"><svg viewBox="0 0 12 20" width="12" height="20"><g fill="currentColor"><circle cx="3" cy="4" r="1.6"/><circle cx="9" cy="4" r="1.6"/><circle cx="3" cy="10" r="1.6"/><circle cx="9" cy="10" r="1.6"/><circle cx="3" cy="16" r="1.6"/><circle cx="9" cy="16" r="1.6"/></g></svg></span>
       </li>`).join("");
-
-    ol.querySelectorAll("[data-move]").forEach((b) => (b.onclick = () => {
-      const i = +b.dataset.i, j = i + +b.dataset.move;
-      [order[i], order[j]] = [order[j], order[i]];
-      draw();
-      ol.querySelector(`[data-i="${j}"][data-move="${b.dataset.move}"]`)?.focus();
-    }));
-
-    ol.querySelectorAll(".rank-item").forEach((li) => {
-      li.ondragstart = (ev) => { dragIndex = +li.dataset.i; li.classList.add("dragging"); ev.dataTransfer.effectAllowed = "move"; };
-      li.ondragend = () => li.classList.remove("dragging");
-      li.ondragover = (ev) => { ev.preventDefault(); li.classList.add("over"); };
-      li.ondragleave = () => li.classList.remove("over");
-      li.ondrop = (ev) => {
-        ev.preventDefault();
-        const to = +li.dataset.i;
-        if (dragIndex === null || dragIndex === to) return draw();
-        const [moved] = order.splice(dragIndex, 1);
-        order.splice(to, 0, moved);
-        dragIndex = null;
-        draw();
-      };
-    });
   };
+
+  // FLIP: remember where each row was, redraw, then slide rows from old to new spots.
+  const reorder = (from, to, focusDir) => {
+    const before = new Map([...ol.children].map((li) => [li.dataset.c, li.getBoundingClientRect().top]));
+    const [moved] = order.splice(from, 1);
+    order.splice(to, 0, moved);
+    draw();
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      [...ol.children].forEach((li) => {
+        const dy = before.get(li.dataset.c) - li.getBoundingClientRect().top;
+        if (!dy) return;
+        li.style.transition = "none";
+        li.style.transform = `translateY(${dy}px)`;
+        requestAnimationFrame(() => requestAnimationFrame(() => { li.style.transition = ""; li.style.transform = ""; }));
+      });
+    }
+    ol.children[to].classList.add("just-moved");
+    setTimeout(() => ol.children[to]?.classList.remove("just-moved"), 600);
+    say(`${moved} moved to rank ${to + 1} of ${order.length}.`);
+    if (focusDir) {
+      const btn = ol.children[to].querySelector(`[data-move="${focusDir}"]`);
+      (btn.disabled ? ol.children[to].querySelector(`[data-move="${-focusDir}"]`) : btn).focus();
+    }
+  };
+
+  ol.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-move]");
+    if (!b) return;
+    const i = +b.dataset.i, d = +b.dataset.move;
+    reorder(i, i + d, d);
+  });
+  ol.addEventListener("keydown", (ev) => {
+    if (!ev.altKey || (ev.key !== "ArrowUp" && ev.key !== "ArrowDown")) return;
+    const li = ev.target.closest(".rank-item");
+    if (!li) return;
+    ev.preventDefault();
+    const i = [...ol.children].indexOf(li), d = ev.key === "ArrowUp" ? -1 : 1;
+    if (i + d >= 0 && i + d < order.length) reorder(i, i + d, d);
+  });
+
+  // Pointer dragging works for mouse, touch and pen. With a mouse the whole row
+  // is a handle; on touch only the grip is, so the page can still be scrolled.
+  let drag = null;
+  ol.addEventListener("pointerdown", (ev) => {
+    const li = ev.target.closest(".rank-item");
+    if (!li || ev.button !== 0 || ev.target.closest("button")) return;
+    if (ev.pointerType !== "mouse" && !ev.target.closest(".grip")) return;
+    ev.preventDefault();
+    const items = [...ol.children], from = items.indexOf(li);
+    const mids = items.map((el) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; });
+    const pitch = items.length > 1 ? mids[1] - mids[0] : 0;
+    drag = { li, items, from, to: from, y0: ev.clientY, mids, pitch, id: ev.pointerId };
+    li.setPointerCapture(ev.pointerId);
+    li.classList.add("dragging");
+    ol.classList.add("sorting");
+  });
+  ol.addEventListener("pointermove", (ev) => {
+    if (!drag || ev.pointerId !== drag.id) return;
+    const { li, items, from, mids, pitch } = drag;
+    const dy = Math.max(mids[0] - mids[from], Math.min(mids.at(-1) - mids[from], ev.clientY - drag.y0));
+    li.style.transform = `translateY(${dy}px)`;
+    const centre = mids[from] + dy;
+    let to = from;
+    mids.forEach((m, i) => { if (i < from && centre <= m) to = Math.min(to, i); if (i > from && centre >= m) to = Math.max(to, i); });
+    drag.to = to;
+    items.forEach((el, i) => {
+      if (el === li) return;
+      const shift = from < to && i > from && i <= to ? -pitch : to < from && i >= to && i < from ? pitch : 0;
+      el.style.transform = shift ? `translateY(${shift}px)` : "";
+    });
+  });
+  const endDrag = (ev) => {
+    if (!drag || ev.pointerId !== drag.id) return;
+    const { from, to } = drag;
+    drag = null;
+    ol.classList.remove("sorting");
+    if (from !== to) reorder(from, to); // FLIP from the dragged positions to the final ones
+    else draw();
+  };
+  ol.addEventListener("pointerup", endDrag);
+  ol.addEventListener("pointercancel", endDrag);
+
   draw();
 
   document.getElementById("voter").oninput = () => (document.getElementById("vote-error").textContent = "");
-  document.getElementById("submit").onclick = async () => {
+  const submit = document.getElementById("submit");
+  submit.onclick = async () => {
     const voter_id = document.getElementById("voter").value.trim() || null;
+    submit.disabled = true;
+    submit.textContent = "Casting…";
     try {
       const r = await api(`/elections/${id}/ballots`, { method: "POST", body: { ranking: order, voter_id } });
       document.querySelector(".ballot-paper").innerHTML = `
-        <div class="stamped">
-          <div class="stamp">Ballot counted</div>
-          <p>Your ranking: <strong>${order.map(esc).join(" › ")}</strong></p>
+        <div class="stamped" role="status">
+          <div class="stamp" tabindex="-1" id="stamp">Ballot counted</div>
+          <h2 class="stamped-h">Thank you, your vote is in.</h2>
+          <p class="muted small">Your ranking</p>
+          <ol class="final-ranking">${order.map((c) => `<li>${esc(c)}</li>`).join("")}</ol>
           <p class="muted small">${r.ballot_count} ballot${r.ballot_count === 1 ? "" : "s"} in total.</p>
           <div class="actions" style="justify-content:center">
             <button class="btn" id="again">Next voter</button>
             <a class="btn btn-primary" href="#/e/${id}/results">See results</a>
           </div>
         </div>`;
+      document.getElementById("cast-count").textContent = `${r.ballot_count} ballot${r.ballot_count === 1 ? "" : "s"} cast so far`;
+      document.getElementById("stamp").focus();
       document.getElementById("again").onclick = () => renderVote(id);
     } catch (err) {
       document.getElementById("vote-error").textContent = err.message;
+      submit.disabled = false;
+      submit.textContent = "Cast ballot";
     }
   };
 }
