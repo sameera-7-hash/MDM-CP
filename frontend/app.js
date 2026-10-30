@@ -320,49 +320,185 @@ function bars(scores, winners, color) {
       </div>`).join("")}</div>`;
 }
 
-function graphSVG(candidates, t) {
-  const W = 460, H = 420, cx = W / 2, cy = H / 2, R = 140, r = 24;
+// Overlap area of two {x, y, w, h} boxes.
+const overlap = (a, b) =>
+  Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
+  Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+
+const short = (s, n = 14) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+// Width the graph column will have, from the layout in style.css. The SVG is
+// drawn at this size so that one SVG unit is one screen pixel and text stays legible.
+const graphWidth = () => {
+  const w = Math.min(app.clientWidth, 1080);
+  if (document.body.classList.contains("present")) return Math.min(w - 106, 900);
+  return w < 760 ? w - 66 : ((w - 106) * 1.2) / 2.2;
+};
+
+// Put each margin label at the first point along its own edge that is clear of
+// everything in `taken`. Shorter edges have fewer free spots, so they choose first.
+// With `hub`, every edge touches that vertex, so labels prefer the far half where
+// the edges have spread apart. As a last resort a label is nudged sideways.
+// Returns Map(edge -> {x, y, text}) and whether any label still had to overlap.
+function placeLabels(edges, seg, taken, hub = null) {
+  const T = hub ? [0.62, 0.7, 0.55, 0.78, 0.48, 0.85, 0.42, 0.35, 0.9]
+    : [0.5, 0.4, 0.6, 0.32, 0.68, 0.25, 0.75, 0.45, 0.55, 0.36, 0.64, 0.2, 0.8];
+  const placed = new Map();
+  let crowded = false;
+  edges.map((e) => ({ e, s: seg(e.from, e.to) })).sort((a, b) => a.s.len - b.s.len).forEach(({ e, s }) => {
+    const text = `${e.for}–${e.against}`, w = text.length * 7.4 + 8, h = 16;
+    const nx = -(s.y2 - s.y1) / s.len, ny = (s.x2 - s.x1) / s.len; // unit normal
+    let best = null;
+    search: for (const off of [0, 11, -11, 20, -20]) {
+      for (const g of T) {
+        const f = hub && e.to === hub ? 1 - g : g;
+        const x = s.x1 + (s.x2 - s.x1) * f + nx * off, y = s.y1 + (s.y2 - s.y1) * f + ny * off;
+        const box = { x: x - w / 2 - 4, y: y - h / 2 - 2, w: w + 8, h: h + 4 }; // keep a small gap
+        const hit = taken.reduce((sum, o) => sum + overlap(box, o), 0);
+        if (!best || hit < best.hit) best = { x, y, box, hit };
+        if (!hit) break search;
+      }
+      if (!hub) break; // with every label showing, keep labels on their own edge
+    }
+    taken.push(best.box);
+    crowded ||= best.hit > 0;
+    placed.set(e, { x: best.x, y: best.y, text });
+  });
+  return { placed, crowded };
+}
+
+function graphSVG(candidates, t, width) {
+  const n = candidates.length, W = Math.max(300, Math.round(width));
+  // On narrow screens names sit above or below their vertex instead of beside it,
+  // which leaves far more width for the circle itself.
+  const narrow = W < 480, r = narrow ? 19 : 24;
+  const nameW = (c) => short(c).length * 8.2, widest = Math.max(...candidates.map(nameW));
+  const R = Math.max(2.4 * r, Math.min(230, narrow ? W / 2 - Math.max(r, widest / 2) - 6 : W / 2 - r - 16 - widest));
+  const cx = W / 2, angle = (i) => -Math.PI / 2 + (2 * Math.PI * i) / n;
+  const lowest = Math.max(...candidates.map((_, i) => Math.sin(angle(i))));
+  const cy = R + r + 34, H = Math.round(cy + R * lowest + r + 36);
   const pos = {};
   candidates.forEach((c, i) => {
-    const a = -Math.PI / 2 + (2 * Math.PI * i) / candidates.length;
+    const a = angle(i);
     pos[c] = { x: cx + R * Math.cos(a), y: cy + R * Math.sin(a), a };
   });
   const cycleEdges = new Set();
   t.cycles.forEach((cyc) => { for (let i = 0; i < cyc.length - 1; i++) cycleEdges.add(`${cyc[i]}→${cyc[i + 1]}`); });
-  const smith = new Set(t.smith_set.length < candidates.length ? t.smith_set : []);
+  const smith = new Set(t.smith_set.length < n ? t.smith_set : []);
 
-  const line = (a, b, cls, arrow) => {
-    const p = pos[a], q = pos[b];
-    const dx = q.x - p.x, dy = q.y - p.y, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
-    const x1 = p.x + ux * r, y1 = p.y + uy * r, x2 = q.x - ux * (r + (arrow ? 6 : 0)), y2 = q.y - uy * (r + (arrow ? 6 : 0));
-    return { svg: `<line class="edge ${cls}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${arrow ? `marker-end="url(#${cls.includes("cycle") ? "arr-c" : "arr"})"` : ""}/>`, mx: x1 + (x2 - x1) * 0.36, my: y1 + (y2 - y1) * 0.36 }; // off-centre so crossing edges' labels don't collide
-  };
-
-  let edges = "", labels = "";
-  t.edges.forEach((e) => {
-    const cyc = cycleEdges.has(`${e.from}→${e.to}`);
-    const l = line(e.from, e.to, cyc ? "cycle" : "", true);
-    edges += l.svg;
-    labels += `<text class="margin ${cyc ? "cycle" : ""}" x="${l.mx}" y="${l.my + 4}" text-anchor="middle">${e.for}–${e.against}</text>`;
-  });
-  t.ties.forEach(([a, b]) => { edges += line(a, b, "tie", false).svg; });
-
+  // Vertices and their names are obstacles that edge labels must avoid.
+  const obstacles = [];
   const nodes = candidates.map((c) => {
-    const p = pos[c];
-    const lx = cx + (R + r + 22) * Math.cos(p.a), ly = cy + (R + r + 22) * Math.sin(p.a);
-    const anchor = Math.abs(Math.cos(p.a)) < 0.3 ? "middle" : Math.cos(p.a) > 0 ? "start" : "end";
+    const p = pos[c], name = short(c), w = nameW(c);
+    let lx = cx + (R + r + 10) * Math.cos(p.a), ly = cy + (R + r + 10) * Math.sin(p.a) + 5 + 6 * Math.sin(p.a);
+    let anchor = Math.abs(Math.cos(p.a)) < 0.3 ? "middle" : Math.cos(p.a) > 0 ? "start" : "end";
+    if (narrow) {
+      anchor = "middle";
+      lx = Math.min(W - w / 2 - 2, Math.max(w / 2 + 2, p.x));
+      ly = Math.sin(p.a) > 0.05 ? p.y + r + 17 : p.y - r - 8;
+    }
+    const x0 = anchor === "middle" ? lx - w / 2 : anchor === "start" ? lx : lx - w;
+    obstacles.push({ x: p.x - r - 3, y: p.y - r - 3, w: 2 * r + 6, h: 2 * r + 6 }, { x: x0, y: ly - 14, w, h: 18 });
     const cls = c === t.condorcet_winner ? "cw" : smith.has(c) ? "smith" : "";
-    return `<g class="node ${cls}"><title>${esc(c)}: out-degree ${t.out_degree[c]}, in-degree ${t.in_degree[c]}</title>
+    return `<g class="node ${cls}" data-c="${esc(c)}" tabindex="0" role="button" aria-pressed="false"
+        aria-label="${esc(c)}: wins ${t.out_degree[c]}, loses ${t.in_degree[c]}. Show wins and losses.">
       <circle cx="${p.x}" cy="${p.y}" r="${r}"/>
-      <text x="${p.x}" y="${p.y + 4.5}" text-anchor="middle">${t.out_degree[c]}</text>
-      <text class="name" x="${lx}" y="${ly + 4}" text-anchor="${anchor}">${esc(c)}</text></g>`;
+      <text x="${p.x}" y="${p.y + 5}" text-anchor="middle" aria-hidden="true">${t.out_degree[c]}</text>
+      <text class="name" x="${lx}" y="${ly}" text-anchor="${anchor}" aria-hidden="true">${esc(name)}</text></g>`;
   }).join("");
 
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Majority tournament graph">
-    <defs>
-      <marker id="arr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--ink-3)"/></marker>
-      <marker id="arr-c" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--stamp)"/></marker>
-    </defs>${edges}${labels}${nodes}</svg>`;
+  const seg = (a, b, gap = 6) => {
+    const p = pos[a], q = pos[b];
+    const dx = q.x - p.x, dy = q.y - p.y, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
+    return { x1: p.x + ux * r, y1: p.y + uy * r, x2: q.x - ux * (r + gap), y2: q.y - uy * (r + gap), len };
+  };
+  const label = (e, l) => `<text class="margin ${cycleEdges.has(`${e.from}→${e.to}`) ? "cycle" : ""}" data-from="${esc(e.from)}" data-to="${esc(e.to)}" x="${l.x}" y="${l.y + 4}" text-anchor="middle">${l.text}</text>`;
+
+  // First try to fit every label at once. If that is impossible at this width,
+  // lay out each vertex's own labels separately and show only the selected one's.
+  const all = placeLabels(t.edges, seg, [...obstacles]);
+  let labels;
+  if (!all.crowded) {
+    labels = t.edges.map((e) => label(e, all.placed.get(e))).join("");
+  } else {
+    labels = candidates.map((c) => {
+      const mine = t.edges.filter((e) => e.from === c || e.to === c);
+      const { placed } = placeLabels(mine, seg, [...obstacles], c);
+      return `<g class="vlabels" data-c="${esc(c)}">${mine.map((e) => label(e, placed.get(e))).join("")}</g>`;
+    }).join("");
+  }
+
+  let edges = "";
+  t.edges.forEach((e) => {
+    const s = seg(e.from, e.to), cyc = cycleEdges.has(`${e.from}→${e.to}`);
+    const d = `x1="${s.x1}" y1="${s.y1}" x2="${s.x2}" y2="${s.y2}"`;
+    edges += `<g class="edge-g ${cyc ? "cycle" : ""}" data-from="${esc(e.from)}" data-to="${esc(e.to)}">${cyc ? `<line class="halo" ${d}/>` : ""}<line class="edge" ${d}/></g>`;
+  });
+  t.ties.forEach(([a, b]) => {
+    const s = seg(a, b, 0);
+    edges += `<g class="edge-g tie" data-from="${esc(a)}" data-to="${esc(b)}"><line class="edge" x1="${s.x1}" y1="${s.y1}" x2="${s.x2}" y2="${s.y2}"/></g>`;
+  });
+
+  const marker = (id, color) => `<marker id="${id}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${color}"/></marker>`;
+  return `<svg viewBox="0 0 ${W} ${H}" class="${all.crowded ? "crowded" : ""}" role="group" aria-label="Majority tournament graph. Select a candidate to highlight its wins and losses.">
+    <defs>${marker("arr", "var(--ink-3)")}${marker("arr-c", "var(--stamp)")}${marker("arr-w", "var(--green)")}${marker("arr-l", "var(--indigo)")}</defs>
+    <rect class="bg" width="${W}" height="${H}" fill="transparent"/>${edges}${labels}${nodes}</svg>`;
+}
+
+// Hover, focus or tap a vertex to light up its out-edges (wins) and in-edges
+// (losses). A tap or Enter pins the selection; Escape or tapping empty space clears it.
+let graphPin = null;
+function bindGraph(box, candidates, t) {
+  const svg = box.querySelector("svg"), info = box.querySelector(".graph-info");
+  const margin = Object.fromEntries(t.edges.map((e) => [`${e.from}→${e.to}`, `${e.for}–${e.against}`]));
+  const tiedWith = (c) => t.ties.filter((p) => p.includes(c)).map((p) => (p[0] === c ? p[1] : p[0]));
+  const list = (xs, key) => (xs.length ? xs.map((x) => `${esc(x)} <span class="mono">${margin[key(x)]}</span>`).join(", ") : "nobody");
+
+  const show = (c) => {
+    svg.classList.toggle("focusing", !!c);
+    svg.querySelectorAll(".node").forEach((g) => {
+      g.classList.toggle("active", g.dataset.c === c);
+      g.setAttribute("aria-pressed", String(g.dataset.c === graphPin));
+    });
+    svg.querySelectorAll(".vlabels").forEach((g) => g.classList.toggle("show", g.dataset.c === c));
+    svg.querySelectorAll("[data-from]").forEach((el) => {
+      const tie = el.classList.contains("tie");
+      el.classList.toggle("out", !tie && el.dataset.from === c);
+      el.classList.toggle("in", !tie && el.dataset.to === c);
+      el.classList.toggle("touch", tie && (el.dataset.from === c || el.dataset.to === c));
+    });
+    if (!c) {
+      info.innerHTML = `<span class="muted">Hover over, tap or tab to a candidate to see who they beat and who beats them.${
+        svg.classList.contains("crowded") ? " Vote margins appear for the selected candidate." : ""}</span>`;
+      return;
+    }
+    const wins = t.edges.filter((e) => e.from === c).map((e) => e.to);
+    const losses = t.edges.filter((e) => e.to === c).map((e) => e.from);
+    const ties = tiedWith(c);
+    info.innerHTML = `
+      <div class="gi-head"><strong>${esc(c)}</strong>
+        <span class="deg out">out-degree ${t.out_degree[c]}</span><span class="deg in">in-degree ${t.in_degree[c]}</span></div>
+      <div><span class="gi-k win">Beats</span> ${list(wins, (x) => `${c}→${x}`)}</div>
+      <div><span class="gi-k lose">Loses to</span> ${list(losses, (x) => `${x}→${c}`)}</div>
+      ${ties.length ? `<div><span class="gi-k">Ties with</span> ${ties.map(esc).join(", ")}</div>` : ""}`;
+  };
+
+  svg.querySelectorAll(".node").forEach((g) => {
+    const c = g.dataset.c;
+    const toggle = () => { graphPin = graphPin === c ? null : c; show(graphPin || c); };
+    g.addEventListener("pointerenter", () => show(c));
+    g.addEventListener("pointerleave", () => show(graphPin));
+    g.addEventListener("focus", () => show(c));
+    g.addEventListener("blur", () => show(graphPin));
+    g.addEventListener("click", toggle);
+    g.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggle(); }
+      if (ev.key === "Escape") { graphPin = null; show(null); g.blur(); }
+    });
+  });
+  svg.querySelector(".bg").addEventListener("click", () => { graphPin = null; show(null); });
+  if (graphPin && !candidates.includes(graphPin)) graphPin = null;
+  show(graphPin);
 }
 
 // Wrap each candidate name in <strong> inside already-escaped story text.
@@ -457,8 +593,9 @@ async function renderResults(id) {
 
   const graph = `
     <div class="card graph-wrap">
-      <div class="graph">${graphSVG(C, t)}
-        <div class="legend"><span>majority edge (for–against)</span><span class="l-cycle">on a directed cycle</span><span class="l-tie">tied pair</span><span class="l-cw">Condorcet winner</span></div>
+      <div class="graph" id="graph-box">${graphSVG(C, t, graphWidth())}
+        <div class="graph-info" aria-live="polite"></div>
+        <div class="legend"><span>majority edge (for–against)</span><span class="l-win">win (out-edge)</span><span class="l-loss">loss (in-edge)</span><span class="l-cycle">on a directed cycle</span><span class="l-tie">tied pair</span><span class="l-cw">Condorcet winner</span></div>
         <p class="muted small note">The number inside each vertex is its out-degree: how many head-to-head contests it wins.</p>
       </div>
       <div>${graphFacts}</div>
@@ -530,6 +667,7 @@ async function renderResults(id) {
 
     ${admin}`;
 
+  if (v) bindGraph(document.getElementById("graph-box"), C, t);
   document.getElementById("refresh").onclick = () => renderResults(id);
   document.getElementById("copy-link").onclick = async () => {
     try { await navigator.clipboard.writeText(`${location.origin}/#/e/${id}/vote`); toast("Link copied"); }

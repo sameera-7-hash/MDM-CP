@@ -238,19 +238,51 @@ td.elim { color: var(--stamp); text-decoration: line-through; }
 .graph-wrap { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 @media (max-width: 760px) { .graph-wrap { grid-template-columns: 1fr; } }
 .graph svg { width: 100%; height: auto; display: block; }
-.graph .node circle { fill: var(--card); stroke: var(--ink); stroke-width: 2; }
+.graph .node { cursor: pointer; outline: none; }
+.graph .node circle { fill: var(--card); stroke: var(--ink); stroke-width: 2; transition: stroke-width .15s, fill .15s; }
 .graph .node.cw circle { stroke: var(--green); stroke-width: 3; fill: var(--green-soft); }
 .graph .node.smith circle { stroke: var(--indigo); stroke-width: 2.5; }
-.graph .node text { fill: var(--ink); font: 600 13px var(--sans); }
-.graph .node .name { font-weight: 500; font-size: 13px; fill: var(--ink-2); }
-.graph .edge { stroke: var(--ink-3); stroke-width: 1.6; fill: none; }
-.graph .edge.cycle { stroke: var(--stamp); stroke-width: 2.4; }
-.graph .edge.tie { stroke-dasharray: 4 4; }
-.graph .margin { font: 500 11px var(--mono); fill: var(--ink-2); paint-order: stroke; stroke: var(--card); stroke-width: 4px; }
+.graph .node:focus-visible circle { stroke: var(--indigo); stroke-width: 4; }
+.graph .node.active circle { stroke-width: 4; fill: var(--indigo-soft); }
+.graph .node text { fill: var(--ink); font: 600 14px var(--sans); }
+.graph .node .name { font-weight: 500; font-size: 14px; fill: var(--ink-2); paint-order: stroke; stroke: var(--card); stroke-width: 5px; stroke-linejoin: round; }
+.graph .node.active .name { fill: var(--ink); font-weight: 600; }
+.graph .edge { stroke: var(--ink-3); stroke-width: 1.6; fill: none; marker-end: url(#arr); transition: stroke .15s, opacity .15s; }
+.graph .edge-g.cycle .edge { stroke: var(--stamp); stroke-width: 2.4; marker-end: url(#arr-c); }
+.graph .halo { stroke: var(--stamp); stroke-width: 9; opacity: .2; stroke-linecap: round; }
+.graph .edge-g.tie .edge { stroke-dasharray: 4 4; marker-end: none; }
+.graph .margin { font: 500 12px var(--mono); fill: var(--ink-2); paint-order: stroke; stroke: var(--card); stroke-width: 4px; transition: opacity .15s; }
 .graph .margin.cycle { fill: var(--stamp); }
-.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: .8rem; color: var(--ink-2); margin-top: 8px; }
+/* While a vertex is selected, fade everything not touching it. Cycle halos stay. */
+.graph .focusing .edge-g .edge, .graph .focusing .margin { opacity: .18; }
+.graph .focusing .edge-g.out .edge { opacity: 1; stroke: var(--green); stroke-width: 3; marker-end: url(#arr-w); }
+.graph .focusing .edge-g.in .edge { opacity: 1; stroke: var(--indigo); stroke-width: 3; marker-end: url(#arr-l); }
+.graph .focusing .edge-g.touch .edge { opacity: 1; }
+.graph .focusing .edge-g.cycle .edge { opacity: .6; }
+.graph .focusing .margin.cycle { opacity: .75; }
+.graph .focusing .margin.out, .graph .focusing .margin.in { opacity: 1; font-weight: 600; }
+.graph .focusing .margin.out { fill: var(--green); }
+.graph .focusing .margin.in { fill: var(--indigo); }
+/* Too many labels to fit at once: each vertex has its own set, shown when selected. */
+.graph .vlabels { display: none; }
+.graph .vlabels.show { display: inline; }
+.graph-info {
+  margin-top: 10px; padding: 10px 14px; min-height: 5.2em; border-radius: 8px;
+  background: var(--paper); border: 1px solid var(--rule); font-size: .9rem; display: grid; gap: 2px; align-content: center;
+}
+.gi-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.gi-head strong { font-family: var(--serif); font-size: 1.1rem; }
+.deg { font: 500 .78rem var(--mono); padding: 1px 8px; border-radius: 999px; }
+.deg.out { background: var(--green-soft); color: var(--green); }
+.deg.in { background: var(--indigo-soft); color: var(--indigo); }
+.gi-k { display: inline-block; min-width: 5.2em; font-weight: 600; }
+.gi-k.win { color: var(--green); }
+.gi-k.lose { color: var(--indigo); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .8rem; color: var(--ink-2); margin-top: 10px; }
 .legend span::before { content: ""; display: inline-block; width: 16px; height: 0; border-top: 2px solid var(--ink-3); vertical-align: middle; margin-right: 6px; }
-.legend .l-cycle::before { border-color: var(--stamp); }
+.legend .l-win::before { border-color: var(--green); border-top-width: 3px; }
+.legend .l-loss::before { border-color: var(--indigo); border-top-width: 3px; }
+.legend .l-cycle::before { border-color: var(--stamp); box-shadow: 0 0 0 3px color-mix(in srgb, var(--stamp) 22%, transparent); }
 .legend .l-tie::before { border-top-style: dashed; }
 .legend .l-cw::before { width: 10px; height: 10px; border: 2px solid var(--green); border-radius: 50%; background: var(--green-soft); }
 
