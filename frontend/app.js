@@ -66,6 +66,7 @@ async function route() {
   const hash = location.hash.slice(1) || "/";
   document.querySelectorAll(".nav a").forEach((a) => a.classList.toggle("active", a.getAttribute("href") === `#${hash}`));
   const m = hash.match(/^\/e\/([\w-]+)\/(vote|results)$/);
+  if (!(m && m[2] === "results" && m[1] === live.id)) stopLive();
   try {
     if (m && m[2] === "vote") await renderVote(m[1]);
     else if (m) await renderResults(m[1]);
@@ -551,7 +552,7 @@ function irvStepper(r, C) {
         </div>`).join("")}
       </div>
       <p class="irv-say" aria-live="polite"></p>
-      <details class="irv-table"><summary>All rounds as a table</summary>${irvTableHTML(r, C)}</details>
+      <details class="irv-table" id="irv-details"><summary>All rounds as a table</summary>${irvTableHTML(r, C)}</details>
     </div>`;
 }
 
@@ -635,8 +636,160 @@ function bindIRV(id, r) {
   show(Math.min(irvStep[id] ?? 0, N - 1));
 }
 
-async function renderResults(id) {
+// ---------------------------------------------------------------------------
+// Live voting: QR code for the ballot page, results refresh every 3 seconds
+// ---------------------------------------------------------------------------
+
+const QR_SRC = "https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js";
+const QR_SRI = "sha384-mZT2gIty7ZDdOGkxfP6joZcYdMW1Jvj9dRlfpTmaJAKKXTqzygtB22k7FLe+KZC1";
+const LIVE_EVERY = 3000;
+const live = { id: null, timer: null, count: null, checked: null, failed: false };
+
+// Only fetched when a QR code is first needed, so voters' phones never load it.
+let qrLib;
+const loadQR = () => (qrLib ??= new Promise((resolve, reject) => {
+  const s = document.createElement("script");
+  Object.assign(s, { src: QR_SRC, integrity: QR_SRI, crossOrigin: "anonymous", referrerPolicy: "no-referrer" });
+  s.onload = () => resolve(window.qrcode);
+  s.onerror = () => { qrLib = null; reject(new Error("QR library unavailable")); };
+  document.head.appendChild(s);
+}));
+
+// Draw the QR modules as one SVG path. Always dark on white, even in dark mode,
+// because phone cameras read that most reliably.
+function qrSVG(qrcode, text, label) {
+  const qr = qrcode(0, "M");
+  qr.addData(text);
+  qr.make();
+  const n = qr.getModuleCount(), q = 4;
+  let d = "";
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) d += `M${x + q},${y + q}h1v1h-1z`;
+  return `<svg class="qr" viewBox="0 0 ${n + 2 * q} ${n + 2 * q}" role="img" aria-label="${esc(label)}" shape-rendering="crispEdges">
+    <rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#111"/></svg>`;
+}
+
+// A phone cannot open "localhost", so swap in this computer's LAN address.
+let lanInfo;
+async function votingURL(id) {
+  const local = ["localhost", "127.0.0.1", "[::1]", "::1"].includes(location.hostname);
+  if (!local) return { url: `${location.origin}/#/e/${id}/vote`, reachable: true };
+  lanInfo ??= await api("/network").catch(() => ({ addresses: [], port: location.port }));
+  const ip = lanInfo.addresses[0];
+  if (!ip) return { url: `${location.origin}/#/e/${id}/vote`, reachable: false };
+  const origin = `${location.protocol}//${ip}${lanInfo.port && lanInfo.port !== 80 ? `:${lanInfo.port}` : ""}`;
+  // If the server only listens on 127.0.0.1, the LAN address refuses connections.
+  const reachable = await fetch(`${origin}/api/health`, { mode: "no-cors", cache: "no-store" }).then(() => true, () => false);
+  return { url: `${origin}/#/e/${id}/vote`, reachable };
+}
+
+function livePanelHTML() {
+  return `
+    <section class="card live-panel" id="live-panel" aria-label="Live voting">
+      <div class="qr-box" id="qr-box"><div class="qr-placeholder" aria-hidden="true"></div></div>
+      <div class="live-text">
+        <div class="eyebrow"><span class="pulse" aria-hidden="true"></span> Live voting</div>
+        <h2>Scan to vote</h2>
+        <p class="live-url mono" id="live-url">Finding this computer's address…</p>
+        <p class="live-warn" id="live-warn" hidden></p>
+        <p class="muted small" id="live-status" role="status">Results refresh every 3 seconds.</p>
+        <div class="actions">
+          <button type="button" class="btn btn-primary" id="qr-big">Show QR full screen</button>
+          <button type="button" class="btn" id="copy-live">Copy link</button>
+        </div>
+      </div>
+    </section>
+    <dialog class="qr-dialog" id="qr-dialog" aria-label="Voting QR code">
+      <div class="qr-dialog-body">
+        <div id="qr-dialog-code"></div>
+        <p class="live-url mono" id="qr-dialog-url"></p>
+        <form method="dialog"><button class="btn btn-primary" autofocus>Close and show results</button></form>
+      </div>
+    </dialog>`;
+}
+
+// Worked out once per election, so live refreshes redraw the QR code instantly.
+const voteLinks = {};
+
+async function bindLivePanel(id) {
+  const panel = document.getElementById("live-panel");
+  if (!panel) return;
+  const { url, reachable } = await (voteLinks[id] ??= votingURL(id));
+  if (!panel.isConnected) return;
+  document.getElementById("live-url").textContent = url;
+  document.getElementById("qr-dialog-url").textContent = url;
+  const warn = document.getElementById("live-warn");
+  if (!reachable) {
+    warn.hidden = false;
+    warn.innerHTML = `Phones can't reach this server yet. Restart it with <code>--host 0.0.0.0</code> and allow Python through the firewall.`;
+  }
+  document.getElementById("copy-live").onclick = async () => {
+    try { await navigator.clipboard.writeText(url); toast("Link copied"); }
+    catch { toast("Couldn't copy. Select the link and copy it manually.", true); }
+  };
+  const dialog = document.getElementById("qr-dialog");
+  document.getElementById("qr-big").onclick = () => dialog.showModal();
+  try {
+    const qrcode = await loadQR();
+    document.getElementById("qr-box").innerHTML = qrSVG(qrcode, url, `QR code for ${url}`);
+    document.getElementById("qr-dialog-code").innerHTML = qrSVG(qrcode, url, `QR code for ${url}`);
+  } catch {
+    document.getElementById("qr-box").innerHTML = `<p class="small muted qr-fail">QR code unavailable offline. Share the link instead.</p>`;
+    document.getElementById("qr-dialog-code").innerHTML = "";
+  }
+  liveStatus();
+}
+
+function liveStatus() {
+  const el = document.getElementById("live-status");
+  if (!el || !live.id) return;
+  el.textContent = live.failed ? "Can't reach the server. Retrying every 3 seconds…"
+    : `${live.count} ballot${live.count === 1 ? "" : "s"} · checked ${new Date(live.checked).toLocaleTimeString()} · refreshes every 3 seconds`;
+}
+
+async function pollLive() {
+  const id = live.id;
+  try {
+    const e = await api(`/elections/${id}`);
+    if (live.id !== id) return;
+    live.failed = false;
+    live.checked = Date.now();
+    if (e.ballot_count !== live.count) {
+      const added = e.ballot_count - live.count;
+      live.count = e.ballot_count;
+      await renderResults(id, { keep: true });
+      if (added > 0) toast(`${added} new ballot${added === 1 ? "" : "s"}`);
+    }
+  } catch {
+    live.failed = true;
+  }
+  liveStatus();
+}
+
+function startLive(id, count) {
+  stopLive();
+  Object.assign(live, { id, count, checked: Date.now(), failed: false });
+  live.timer = setInterval(pollLive, LIVE_EVERY);
+}
+
+function stopLive() {
+  clearInterval(live.timer);
+  Object.assign(live, { id: null, timer: null });
+}
+
+// With { keep: true } (live refresh) the page is redrawn without losing the
+// viewer's place: scroll position, open panels, focus and unsent bulk input.
+async function renderResults(id, { keep = false } = {}) {
   const r = await api(`/elections/${id}/results`);
+  // Anchor on the first section still on screen: text above it may change length.
+  const anchor = keep && [...app.querySelectorAll(".step, .admin")].find((s) => s.getBoundingClientRect().bottom > 0);
+  const saved = keep && {
+    y: scrollY,
+    anchor: anchor?.id,
+    anchorTop: anchor?.getBoundingClientRect().top,
+    open: [...app.querySelectorAll("details[id]")].filter((d) => d.open).map((d) => d.id),
+    focus: document.activeElement?.id,
+    bulk: document.getElementById("bulk")?.value,
+  };
   const e = r.election, C = e.candidates, t = r.tournament, k = r.combinatorics, v = e.ballot_count;
 
   const tone = !v ? "info" : r.methods_agree ? "ok" : "warn";
@@ -722,8 +875,8 @@ async function renderResults(id) {
     </ul></div>`;
 
   const admin = `
-    <section class="section grid grid-2 admin" aria-label="Election admin">
-      <details class="card">
+    <section class="section grid grid-2 admin" id="admin" aria-label="Election admin">
+      <details class="card" id="bulk-panel">
         <summary>Add ballots in bulk</summary>
         <p class="muted small">One line per ranking, with an optional count. Example:<br><code>4: ${C.map(esc).join(" &gt; ")}</code></p>
         <label for="bulk" class="sr-only">Rankings, one per line</label>
@@ -731,7 +884,7 @@ async function renderResults(id) {
         <div class="error" id="bulk-error" role="alert"></div>
         <div class="actions"><button class="btn btn-primary" id="bulk-add">Add ballots</button></div>
       </details>
-      <details class="card">
+      <details class="card" id="manage-panel">
         <summary>Manage election</summary>
         <p class="muted small">Share the voting page: <code>${esc(location.origin)}/#/e/${id}/vote</code></p>
         <div class="actions">
@@ -747,8 +900,13 @@ async function renderResults(id) {
     <div class="section-head results-head">
       <div><div class="eyebrow">Results · ${v} ballot${v === 1 ? "" : "s"} · ${C.length} candidates</div><h1>${esc(e.title)}</h1>
       ${e.description ? `<p class="muted">${esc(e.description)}</p>` : ""}</div>
-      <div class="row toolbar"><a class="btn" href="#/e/${id}/vote">Cast a ballot</a><button class="btn btn-ghost" id="refresh">Refresh</button></div>
+      <div class="row toolbar">
+        <button type="button" class="btn live-btn" id="live-btn" aria-pressed="${live.id === id}"><span class="dot" aria-hidden="true"></span>Live voting</button>
+        <a class="btn" href="#/e/${id}/vote">Cast a ballot</a>
+        <button type="button" class="btn btn-ghost" id="refresh">Refresh</button>
+      </div>
     </div>
+    ${live.id === id ? livePanelHTML() : ""}
     ${banner}
 
     ${step("winners", ++n, "Who won under each method?", `<div class="grid grid-4">${methodCards}</div>`)}
@@ -772,7 +930,20 @@ async function renderResults(id) {
 
   if (v) bindGraph(document.getElementById("graph-box"), C, t);
   bindIRV(id, r);
-  document.getElementById("refresh").onclick = () => renderResults(id);
+  document.getElementById("refresh").onclick = () => renderResults(id, { keep: true });
+  document.getElementById("live-btn").onclick = () => {
+    if (live.id === id) stopLive(); else startLive(id, v);
+    renderResults(id, { keep: true });
+  };
+  bindLivePanel(id);
+
+  if (saved) {
+    saved.open.forEach((d) => document.getElementById(d)?.setAttribute("open", ""));
+    if (saved.bulk) document.getElementById("bulk").value = saved.bulk;
+    if (saved.focus) document.getElementById(saved.focus)?.focus({ preventScroll: true });
+    const a = saved.anchor && document.getElementById(saved.anchor);
+    scrollTo(0, a ? scrollY + a.getBoundingClientRect().top - saved.anchorTop : saved.y);
+  }
   document.getElementById("copy-link").onclick = async () => {
     try { await navigator.clipboard.writeText(`${location.origin}/#/e/${id}/vote`); toast("Link copied"); }
     catch { toast("Couldn't copy. Select the link and copy it manually.", true); }

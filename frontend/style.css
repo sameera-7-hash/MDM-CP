@@ -235,6 +235,33 @@ td.lose { color: var(--ink-3); }
 td.self { background: repeating-linear-gradient(45deg, transparent 0 4px, var(--rule) 4px 5px); }
 td.elim { color: var(--stamp); text-decoration: line-through; }
 
+/* Live voting */
+.live-btn .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ink-3); }
+.live-btn[aria-pressed="true"] { border-color: var(--green); color: var(--green); background: var(--green-soft); }
+.live-btn[aria-pressed="true"] .dot, .pulse { background: var(--green); animation: pulse 1.6s ease-in-out infinite; }
+.pulse { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: 1px; }
+@keyframes pulse { 50% { opacity: .3; } }
+.live-panel { display: grid; grid-template-columns: auto 1fr; gap: 24px; align-items: center; margin-top: 18px; border-color: color-mix(in srgb, var(--green) 45%, var(--rule)); }
+.live-panel .eyebrow { color: var(--green); }
+.live-panel h2 { font-size: 1.6rem; }
+.qr-box { width: 220px; aspect-ratio: 1; display: grid; place-items: center; }
+.qr-placeholder { width: 100%; height: 100%; border-radius: 8px; background: var(--paper); border: 1px dashed var(--rule-strong); }
+.qr { width: 100%; height: auto; display: block; border-radius: 6px; }
+.qr-fail { text-align: center; padding: 12px; }
+.live-url { font-size: 1.05rem; font-weight: 500; word-break: break-all; margin-bottom: 6px; }
+.live-warn { background: var(--amber-soft); color: var(--ink); border-left: 4px solid var(--amber); padding: 8px 12px; border-radius: 0 6px 6px 0; font-size: .9rem; }
+.live-text .actions { margin-top: 8px; }
+.qr-dialog { border: 0; border-radius: 14px; padding: 0; background: var(--card); color: var(--ink); max-width: 96vw; max-height: 96vh; }
+.qr-dialog::backdrop { background: rgb(10 12 18 / .7); }
+.qr-dialog-body { padding: 28px; display: grid; justify-items: center; gap: 14px; text-align: center; }
+.qr-dialog-body .qr { width: min(78vh, 86vw); }
+.qr-dialog-body .live-url { font-size: clamp(1rem, 2.4vw, 1.8rem); }
+@media (max-width: 560px) {
+  .live-panel { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+  .live-panel .actions { justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) { .pulse, .live-btn .dot { animation: none !important; } }
+
 /* Instant runoff stepper */
 .irv-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
 .irv-round { font-size: 1rem; color: var(--ink-2); }

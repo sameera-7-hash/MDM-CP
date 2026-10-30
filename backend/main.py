@@ -6,9 +6,10 @@ then open http://localhost:8000
 """
 from __future__ import annotations
 
+import socket
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
@@ -83,6 +84,26 @@ def _get_or_404(eid: str) -> dict:
     return e
 
 
+def lan_addresses() -> list[str]:
+    """This machine's IPv4 addresses that other devices on the network could use.
+
+    The first entry is the interface the OS would use to reach the outside
+    world (connecting a UDP socket sends no packets; it only picks a route).
+    """
+    found = []
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 1))
+            found.append(s.getsockname()[0])
+    except OSError:
+        pass
+    try:
+        found += socket.gethostbyname_ex(socket.gethostname())[2]
+    except OSError:
+        pass
+    return list(dict.fromkeys(ip for ip in found if not ip.startswith(("127.", "0.", "169.254."))))
+
+
 def _check(ranking: list[str], candidates: list[str]) -> None:
     try:
         validate_ballot(ranking, candidates)
@@ -97,6 +118,12 @@ def _check(ranking: list[str], candidates: list[str]) -> None:
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/api/network")
+def network(request: Request):
+    """LAN addresses, so the results page can show a QR code phones can reach."""
+    return {"addresses": lan_addresses(), "port": request.url.port or 80}
 
 
 @app.get("/api/elections")

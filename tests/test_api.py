@@ -1,8 +1,10 @@
 """API smoke tests using FastAPI's test client."""
+import ipaddress
+
 import pytest
 from fastapi.testclient import TestClient
 
-from backend import storage
+from backend import main, storage
 
 
 @pytest.fixture()
@@ -46,3 +48,36 @@ def test_demos_and_frontend(client):
         e = client.post(f"/api/demos/{d['key']}").json()
         assert e["ballot_count"] > 0
     assert "FairVote" in client.get("/").text
+
+
+def test_network_lists_reachable_ipv4_addresses(client):
+    r = client.get("/api/network")
+    assert r.status_code == 200
+    body = r.json()
+    assert isinstance(body["port"], int)
+    for ip in body["addresses"]:
+        addr = ipaddress.IPv4Address(ip)
+        assert not addr.is_loopback and not addr.is_link_local and not addr.is_unspecified
+
+
+def test_lan_addresses_filters_and_dedupes(monkeypatch):
+    class FakeSocket:
+        def __init__(self, *a): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def connect(self, addr): pass
+        def getsockname(self): return ("192.168.1.20", 5000)
+
+    monkeypatch.setattr(main.socket, "socket", FakeSocket)
+    monkeypatch.setattr(main.socket, "gethostbyname_ex",
+                        lambda h: (h, [], ["127.0.0.1", "192.168.1.20", "169.254.3.4", "10.0.0.5"]))
+    assert main.lan_addresses() == ["192.168.1.20", "10.0.0.5"]
+
+
+def test_lan_addresses_survives_no_network(monkeypatch):
+    def boom(*a, **k):
+        raise OSError("network unreachable")
+
+    monkeypatch.setattr(main.socket, "socket", boom)
+    monkeypatch.setattr(main.socket, "gethostbyname_ex", boom)
+    assert main.lan_addresses() == []
