@@ -29,6 +29,7 @@ def test_full_flow(client):
     res = client.get(f"/api/elections/{eid}/results").json()
     assert res["summary"]["plurality"] == ["C"]
     assert all(c["passed"] for c in res["verification"])
+    assert res["story"]["points"] and res["story"]["headline"]
 
     assert client.delete(f"/api/elections/{eid}/ballots").json()["ballot_count"] == 0
     assert client.delete(f"/api/elections/{eid}").status_code == 204

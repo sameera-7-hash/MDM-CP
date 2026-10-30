@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from . import storage
 from .demos import DEMOS
+from .story import explain
 from .voting import analyze, validate_ballot
 
 MAX_CANDIDATES = 8
@@ -152,7 +153,9 @@ def clear_ballots(eid: str):
 @app.get("/api/elections/{eid}/results")
 def results(eid: str):
     e = _get_or_404(eid)
-    return {"election": _public(e), **analyze(e["candidates"], e["ballots"])}
+    analysis = analyze(e["candidates"], e["ballots"])
+    return {"election": _public(e), **analysis,
+            "story": explain(e["candidates"], e["ballots"], analysis)}
 
 
 @app.get("/api/demos")

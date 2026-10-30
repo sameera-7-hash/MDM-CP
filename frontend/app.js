@@ -80,6 +80,25 @@ window.addEventListener("hashchange", route);
 window.addEventListener("DOMContentLoaded", route);
 
 // ---------------------------------------------------------------------------
+// Theme: light or dark. Follows the OS until the user picks one.
+// ---------------------------------------------------------------------------
+
+const root = document.documentElement;
+const themeBtn = document.getElementById("theme-toggle");
+const syncTheme = () => themeBtn.setAttribute("aria-pressed", String(root.dataset.theme === "dark"));
+themeBtn.onclick = () => {
+  root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+  try { localStorage.setItem("fv-theme", root.dataset.theme); } catch {}
+  syncTheme();
+};
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (ev) => {
+  let saved = null;
+  try { saved = localStorage.getItem("fv-theme"); } catch {}
+  if (!saved) { root.dataset.theme = ev.matches ? "dark" : "light"; syncTheme(); }
+});
+syncTheme();
+
+// ---------------------------------------------------------------------------
 // Home
 // ---------------------------------------------------------------------------
 
@@ -346,17 +365,35 @@ function graphSVG(candidates, t) {
     </defs>${edges}${labels}${nodes}</svg>`;
 }
 
+// Wrap each candidate name in <strong> inside already-escaped story text.
+function emphasise(text, candidates) {
+  const names = candidates.map(esc).sort((a, b) => b.length - a.length)
+    .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return esc(text).replace(new RegExp(`(?<![\\w&])(${names.join("|")})(?![\\w;])`, "g"), "<strong>$1</strong>");
+}
+
+const METHOD_COLOR = Object.fromEntries(METHODS.map((m) => [m.key, m.color]));
+const METHOD_NAME = Object.fromEntries(METHODS.map((m) => [m.key, m.name]));
+
+// One numbered step of the results story.
+function step(id, n, title, body, { sub = "", extra = "" } = {}) {
+  return `<section class="section step" id="${id}" aria-labelledby="${id}-h">
+    <div class="section-head">
+      <h2 id="${id}-h"><span class="step-num" aria-hidden="true">${n}</span>${title}</h2>${extra}
+    </div>
+    ${sub ? `<p class="muted step-sub">${sub}</p>` : ""}${body}
+  </section>`;
+}
+
 async function renderResults(id) {
   const r = await api(`/elections/${id}/results`);
   const e = r.election, C = e.candidates, t = r.tournament, k = r.combinatorics, v = e.ballot_count;
 
-  let banner;
-  if (!v) banner = `<div class="banner info"><div><strong>No ballots yet.</strong>Cast some ballots or paste a batch below to see the analysis.</div></div>`;
-  else if (r.methods_agree) banner = `<div class="banner ok"><div><strong>All four methods agree: ${esc(r.summary.plurality[0])} wins.</strong>This electorate has a clear consensus winner.</div></div>`;
-  else {
-    const distinct = new Set(Object.values(r.summary).filter((w) => w.length === 1).map((w) => w[0])).size;
-    banner = `<div class="banner warn"><div><strong>The counting method changes the result${distinct > 1 ? `: ${distinct} different winners` : ""}.</strong>Nothing about the ballots changed, only the rule used to count them.</div></div>`;
-  }
+  const tone = !v ? "info" : r.methods_agree ? "ok" : "warn";
+  const banner = `<div class="banner ${tone}"><div><strong>${esc(r.story.headline)}</strong>${
+    !v ? "Cast some ballots or paste a batch below to see the analysis."
+    : r.methods_agree ? "This electorate has a clear consensus winner."
+    : "Nothing about the ballots changed, only the rule used to count them."}</div></div>`;
 
   const methodCards = METHODS.map((m) => {
     const w = r.summary[m.key];
@@ -367,27 +404,35 @@ async function renderResults(id) {
       <p>${esc(how)}</p></div>`;
   }).join("");
 
+  const story = r.story.points.length ? `
+    <ul class="story">${r.story.points.map((p) => `
+      <li style="--m:${METHOD_COLOR[p.method] || "var(--green)"}">
+        <span class="label">${p.method === "agree" ? "All methods" : METHOD_NAME[p.method]}</span>
+        <p>${emphasise(p.text, C)}</p>
+      </li>`).join("")}
+    </ul>` : "";
+
   const irvTable = r.instant_runoff.rounds.length ? `
     <div class="table-wrap"><table>
-      <thead><tr><th>Candidate</th>${r.instant_runoff.rounds.map((_, i) => `<th class="num">Round ${i + 1}</th>`).join("")}</tr></thead>
-      <tbody>${C.map((c) => `<tr><td>${esc(c)}</td>${r.instant_runoff.rounds.map((rd) => {
+      <thead><tr><th scope="col">Candidate</th>${r.instant_runoff.rounds.map((_, i) => `<th scope="col" class="num">Round ${i + 1}</th>`).join("")}</tr></thead>
+      <tbody>${C.map((c) => `<tr><th scope="row">${esc(c)}</th>${r.instant_runoff.rounds.map((rd) => {
         if (!(c in rd.counts)) return `<td class="num lose">—</td>`;
         const cls = rd.eliminated === c ? "elim" : r.instant_runoff.winners.includes(c) && rd === r.instant_runoff.rounds.at(-1) ? "win" : "";
         return `<td class="num ${cls}">${rd.counts[c]}</td>`;
       }).join("")}</tr>`).join("")}</tbody>
     </table></div>
-    <p class="muted small" style="margin-top:8px">Majority needed: ${r.instant_runoff.rounds[0].majority_needed}. Struck-through numbers were eliminated that round${r.instant_runoff.rounds.some((x) => x.tie_break) ? "; a tie for last place was broken by lowest Borda score" : ""}.</p>` : `<p class="muted">No rounds yet.</p>`;
+    <p class="muted small note">Majority needed: ${r.instant_runoff.rounds[0].majority_needed}. Struck-through numbers were eliminated that round${r.instant_runoff.rounds.some((x) => x.tie_break) ? "; a tie for last place was broken by lowest Borda score" : ""}.</p>` : `<p class="muted">No rounds yet.</p>`;
 
   const matrix = `
     <div class="table-wrap"><table>
-      <thead><tr><th>Prefers ↓ over →</th>${C.map((c) => `<th class="num">${esc(c)}</th>`).join("")}<th class="num">Wins</th></tr></thead>
-      <tbody>${C.map((a) => `<tr><th>${esc(a)}</th>${C.map((b) => {
-        if (a === b) return `<td class="self"></td>`;
+      <thead><tr><th scope="col">Prefers ↓ over →</th>${C.map((c) => `<th scope="col" class="num">${esc(c)}</th>`).join("")}<th scope="col" class="num">Wins</th></tr></thead>
+      <tbody>${C.map((a) => `<tr><th scope="row">${esc(a)}</th>${C.map((b) => {
+        if (a === b) return `<td class="self"><span class="sr-only">—</span></td>`;
         const x = r.pairwise[a][b], y = r.pairwise[b][a];
         return `<td class="num ${x > y ? "win" : x < y ? "lose" : ""}">${x}</td>`;
       }).join("")}<td class="num">${t.out_degree[a]}</td></tr>`).join("")}</tbody>
     </table></div>
-    <p class="muted small" style="margin-top:8px">Cell (row, column) = voters ranking the row candidate above the column candidate. This is the weighted adjacency matrix of the preference digraph; green cells are majority wins.</p>`;
+    <p class="muted small note">Cell (row, column) = voters ranking the row candidate above the column candidate. This is the weighted adjacency matrix of the preference digraph; green cells are majority wins.</p>`;
 
   const graphFacts = `
     <div class="facts">
@@ -397,72 +442,53 @@ async function renderResults(id) {
       <div class="fact"><span class="k">Smith set</span><span class="v">${t.smith_set.map(esc).join(", ")}</span></div>
       <div class="fact"><span class="k">Tied pairs</span><span class="v">${t.ties.length}</span></div>
     </div>
-    ${t.cycles.length ? `<div class="banner warn" style="margin-top:14px"><div><strong>Condorcet paradox</strong>${t.cycles.slice(0, 3).map((c) => c.map(esc).join(" → ")).join("<br>")}${t.cycles.length > 3 ? `<br>…and ${t.cycles.length - 3} more` : ""}</div></div>` : ""}
-    <h3 style="margin-top:18px">Hamiltonian path</h3>
-    ${t.hamiltonian_path ? `<div class="path">${t.hamiltonian_path.map((c) => `<span>${esc(c)}</span>`).join('<span class="arrow">→</span>')}</div>
-      <p class="muted small" style="margin-top:6px">Rédei's theorem guarantees every tournament has a path through all candidates where each one beats the next. FairVote builds it by insertion, which is the induction proof run as an algorithm.</p>`
+    ${t.cycles.length ? `<div class="banner warn"><div><strong>Condorcet paradox</strong>${t.cycles.slice(0, 3).map((c) => c.map(esc).join(" → ")).join("<br>")}${t.cycles.length > 3 ? `<br>…and ${t.cycles.length - 3} more` : ""}</div></div>` : ""}
+    <h3 class="sub-h">Hamiltonian path</h3>
+    ${t.hamiltonian_path ? `<div class="path">${t.hamiltonian_path.map((c) => `<span>${esc(c)}</span>`).join('<span class="arrow" aria-label="beats">→</span>')}</div>
+      <p class="muted small note">Rédei's theorem guarantees every tournament has a path through all candidates where each one beats the next. FairVote builds it by insertion, which is the induction proof run as an algorithm.</p>`
       : `<p class="muted small">Needs a complete tournament with no tied pairs.</p>`}`;
 
-  app.innerHTML = `
-    <a href="#/" class="muted small">← All elections</a>
-    <div class="section-head" style="margin-top:10px">
-      <div><div class="eyebrow">Results · ${v} ballot${v === 1 ? "" : "s"} · ${C.length} candidates</div><h1>${esc(e.title)}</h1>
-      ${e.description ? `<p class="muted">${esc(e.description)}</p>` : ""}</div>
-      <div class="row"><a class="btn" href="#/e/${id}/vote">Cast a ballot</a><button class="btn btn-ghost" id="refresh">Refresh</button></div>
+  const counted = `
+    <div class="grid grid-2">
+      <div class="card"><h3>Plurality</h3><p class="muted small">First-choice votes only.</p>${bars(r.plurality.scores, r.plurality.winners, "var(--m-plurality)")}</div>
+      <div class="card"><h3>Borda count</h3><p class="muted small">Rank i (from 0) earns n − 1 − i points. Total = v·n(n−1)/2 = ${v * C.length * (C.length - 1) / 2}.</p>${bars(r.borda.scores, r.borda.winners, "var(--m-borda)")}</div>
     </div>
-    ${banner}
+    <div class="card irv-card"><h3>Instant runoff rounds</h3>${irvTable}</div>`;
 
-    <div class="grid grid-4" style="margin-top:16px">${methodCards}</div>
-
-    ${v ? `
-    <section class="section grid grid-2">
-      <div class="card"><h2>Plurality</h2><p class="muted small">First-choice votes only.</p>${bars(r.plurality.scores, r.plurality.winners, "var(--m-plurality)")}</div>
-      <div class="card"><h2>Borda count</h2><p class="muted small">Rank i (from 0) earns n − 1 − i points. Total = v·n(n−1)/2 = ${v * C.length * (C.length - 1) / 2}.</p>${bars(r.borda.scores, r.borda.winners, "var(--m-borda)")}</div>
-    </section>
-
-    <section class="section card"><h2>Instant runoff rounds</h2>${irvTable}</section>
-
-    <section class="section">
-      <div class="section-head"><h2>Tournament graph</h2><span class="muted small">Edge a → b means a majority prefers a to b</span></div>
-      <div class="card graph-wrap">
-        <div class="graph">${graphSVG(C, t)}
-          <div class="legend"><span>majority edge (for–against)</span><span class="l-cycle">on a directed cycle</span><span class="l-tie">tied pair</span><span class="l-cw">Condorcet winner</span></div>
-          <p class="muted small" style="margin-top:6px">The number inside each vertex is its out-degree: how many head-to-head contests it wins.</p>
-        </div>
-        <div>${graphFacts}</div>
+  const graph = `
+    <div class="card graph-wrap">
+      <div class="graph">${graphSVG(C, t)}
+        <div class="legend"><span>majority edge (for–against)</span><span class="l-cycle">on a directed cycle</span><span class="l-tie">tied pair</span><span class="l-cw">Condorcet winner</span></div>
+        <p class="muted small note">The number inside each vertex is its out-degree: how many head-to-head contests it wins.</p>
       </div>
-    </section>
+      <div>${graphFacts}</div>
+    </div>
+    <div class="card"><h3>Pairwise preference matrix</h3>${matrix}</div>`;
 
-    <section class="section card"><h2>Pairwise preference matrix</h2>${matrix}</section>
-    ` : ""}
+  const counting = `
+    <div class="stat-grid">
+      <div class="stat"><div class="k">Possible rankings</div><div class="v">${k.possible_rankings.toLocaleString()}</div><div class="f">n! = ${C.length}!</div></div>
+      <div class="stat"><div class="k">Rankings actually used</div><div class="v">${k.distinct_rankings_used}</div><div class="f">of ${k.possible_rankings.toLocaleString()}</div></div>
+      <div class="stat"><div class="k">Possible election outcomes</div><div class="v">${esc(k.ballot_profiles)}</div><div class="f">C(n! + v − 1, v), balls and bins</div></div>
+      <div class="stat"><div class="k">Head-to-head contests</div><div class="v">${k.pairwise_contests}</div><div class="f">C(n, 2)</div></div>
+      <div class="stat"><div class="k">Possible tournaments</div><div class="v">${k.possible_tournaments.toLocaleString()}</div><div class="f">2^C(n, 2) orientations of Kₙ</div></div>
+    </div>
+    <p class="muted small note">"Possible election outcomes" counts distinct anonymous ballot profiles: ${v} identical voters (balls) dropped into ${k.possible_rankings.toLocaleString()} ranking types (bins). The exact number has ${k.ballot_profiles_digits} digit${k.ballot_profiles_digits === 1 ? "" : "s"}.</p>`;
 
-    <section class="section">
-      <h2>Counting the possibilities</h2>
-      <div class="stat-grid">
-        <div class="stat"><div class="k">Possible rankings</div><div class="v">${k.possible_rankings.toLocaleString()}</div><div class="f">n! = ${C.length}!</div></div>
-        <div class="stat"><div class="k">Rankings actually used</div><div class="v">${k.distinct_rankings_used}</div><div class="f">of ${k.possible_rankings.toLocaleString()}</div></div>
-        <div class="stat"><div class="k">Possible election outcomes</div><div class="v">${esc(k.ballot_profiles)}</div><div class="f">C(n! + v − 1, v), balls and bins</div></div>
-        <div class="stat"><div class="k">Head-to-head contests</div><div class="v">${k.pairwise_contests}</div><div class="f">C(n, 2)</div></div>
-        <div class="stat"><div class="k">Possible tournaments</div><div class="v">${k.possible_tournaments.toLocaleString()}</div><div class="f">2^C(n, 2) orientations of Kₙ</div></div>
-      </div>
-      <p class="muted small" style="margin-top:10px">"Possible election outcomes" counts distinct anonymous ballot profiles: ${v} identical voters (balls) dropped into ${k.possible_rankings.toLocaleString()} ranking types (bins). The exact number has ${k.ballot_profiles_digits} digit${k.ballot_profiles_digits === 1 ? "" : "s"}.</p>
-    </section>
+  const proofs = `
+    <div class="card"><ul class="checks">${r.verification.map((c) => `
+      <li><span class="tick ${c.passed ? "pass" : "fail"}" aria-hidden="true">${c.passed ? "✓" : "✗"}</span>
+        <div><strong>${esc(c.name)}</strong> <span class="sr-only">${c.passed ? "passed" : "failed"}</span><div class="stmt">${esc(c.statement)}</div><div class="detail">${esc(c.detail)}</div></div></li>`).join("")}
+    </ul></div>`;
 
-    <section class="section card">
-      <h2>Proof of correct counting</h2>
-      <p class="muted small">Each invariant below is a theorem about any valid set of ballots. If the tally code had a bug, at least one would fail.</p>
-      <ul class="checks">${r.verification.map((c) => `
-        <li><span class="tick ${c.passed ? "pass" : "fail"}">${c.passed ? "✓" : "✗"}</span>
-          <div><strong>${esc(c.name)}</strong><div class="stmt">${esc(c.statement)}</div><div class="detail">${esc(c.detail)}</div></div></li>`).join("")}
-      </ul>
-    </section>
-
-    <section class="section grid grid-2">
+  const admin = `
+    <section class="section grid grid-2 admin" aria-label="Election admin">
       <details class="card">
         <summary>Add ballots in bulk</summary>
         <p class="muted small">One line per ranking, with an optional count. Example:<br><code>4: ${C.map(esc).join(" &gt; ")}</code></p>
+        <label for="bulk" class="sr-only">Rankings, one per line</label>
         <textarea id="bulk" placeholder="${C.map(esc).join(" > ")}"></textarea>
-        <div class="error" id="bulk-error"></div>
+        <div class="error" id="bulk-error" role="alert"></div>
         <div class="actions"><button class="btn btn-primary" id="bulk-add">Add ballots</button></div>
       </details>
       <details class="card">
@@ -474,6 +500,35 @@ async function renderResults(id) {
         </div>
       </details>
     </section>`;
+
+  let n = 0;
+  app.innerHTML = `
+    <a href="#/" class="back muted small">← All elections</a>
+    <div class="section-head results-head">
+      <div><div class="eyebrow">Results · ${v} ballot${v === 1 ? "" : "s"} · ${C.length} candidates</div><h1>${esc(e.title)}</h1>
+      ${e.description ? `<p class="muted">${esc(e.description)}</p>` : ""}</div>
+      <div class="row toolbar"><a class="btn" href="#/e/${id}/vote">Cast a ballot</a><button class="btn btn-ghost" id="refresh">Refresh</button></div>
+    </div>
+    ${banner}
+
+    ${step("winners", ++n, "Who won under each method?", `<div class="grid grid-4">${methodCards}</div>`)}
+
+    ${v ? `
+    ${step("why", ++n, r.methods_agree ? "Why do the methods agree?" : "Why do the methods disagree?", story,
+      { sub: "Generated from these ballots: every number below comes from the tables further down." })}
+
+    ${step("counted", ++n, "How each method counted", counted)}
+
+    ${step("graph", ++n, "Head-to-head: the tournament graph", graph,
+      { extra: `<span class="muted small">Edge a → b means a majority prefers a to b</span>` })}
+    ` : ""}
+
+    ${step("counting", ++n, "Counting the possibilities", counting)}
+
+    ${step("proofs", ++n, "Proof of correct counting", proofs,
+      { sub: "Each invariant below is a theorem about any valid set of ballots. If the tally code had a bug, at least one would fail." })}
+
+    ${admin}`;
 
   document.getElementById("refresh").onclick = () => renderResults(id);
   document.getElementById("copy-link").onclick = async () => {
