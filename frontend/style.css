@@ -56,7 +56,7 @@ html, body { margin: 0; }
 body {
   background: var(--paper);
   color: var(--ink);
-  font: 16px/1.6 var(--sans);
+  font: 1rem/1.6 var(--sans);
   -webkit-font-smoothing: antialiased;
 }
 a { color: var(--indigo); }
@@ -77,10 +77,13 @@ main.container { padding-top: 2rem; padding-bottom: 3rem; outline: none; min-hei
   max-width: 1080px; margin: 0 auto; padding: 18px 20px;
   border-bottom: 1px solid var(--rule);
 }
-.brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; }
-.brand-name { font-family: var(--serif); font-size: 1.35rem; font-weight: 600; }
+/* The top bar keeps a fixed size: presentation mode enlarges the content, not the chrome. */
+.topbar { font-size: 16px; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; flex: none; }
+.brand-name { font-family: var(--serif); font-size: 1.35em; font-weight: 600; }
 .nav { display: flex; gap: 18px; align-items: center; }
-.nav a { color: var(--ink-2); text-decoration: none; font-weight: 500; font-size: .95rem; }
+.nav a { color: var(--ink-2); text-decoration: none; font-weight: 500; font-size: .95em; white-space: nowrap; }
+.nav .btn { font-size: .85em; }
 .nav a:hover, .nav a.active { color: var(--ink); }
 .footer { color: var(--ink-3); font-size: .8rem; padding-bottom: 2rem; }
 
@@ -234,6 +237,23 @@ td.win { background: var(--green-soft); color: var(--green); font-weight: 500; }
 td.lose { color: var(--ink-3); }
 td.self { background: repeating-linear-gradient(45deg, transparent 0 4px, var(--rule) 4px 5px); }
 td.elim { color: var(--stamp); text-decoration: line-through; }
+
+/* Presentation mode: bigger type and charts for a projector, admin panels hidden.
+   Most sizes are in rem, so raising the root size scales nearly everything. */
+:root.present { font-size: 19px; }
+@media (min-width: 1500px) { :root.present { font-size: 22px; } }
+:root.present .container, :root.present .topbar { max-width: 1600px; }
+:root.present .admin, :root.present .footer, :root.present .back, :root.present #refresh { display: none; }
+:root.present .graph-wrap { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+:root.present .method-card .winner { font-size: 2.1rem; }
+:root.present .story p { font-size: 1.1rem; }
+:root.present .step { margin-top: 3.5rem; }
+:root.present .qr-box { width: 300px; }
+@media (max-width: 760px) { :root.present .graph-wrap { grid-template-columns: 1fr; } }
+.present-btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+
+.present-btn { gap: 6px; }
+@media (max-width: 560px) { .present-label { display: none; } .present-btn { width: 34px; height: 34px; padding: 0; } }
 
 /* Live voting */
 .live-btn .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ink-3); }
@@ -407,5 +427,10 @@ details.card[open] summary { margin-bottom: 12px; }
   .topbar { padding: 14px 16px; }
   .container { padding: 0 16px; }
   .card { padding: 16px; }
-  .nav { gap: 12px; }
+  .nav { gap: 8px; }
+  .nav a { font-size: .875em; }
+  .brand { gap: 6px; }
+  .brand-name { font-size: 1.15em; }
+  .nav .btn-icon { width: 32px; height: 32px; }
 }
+@media (max-width: 380px) { .brand-name { display: none; } }

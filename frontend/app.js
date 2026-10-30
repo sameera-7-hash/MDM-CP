@@ -100,6 +100,28 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (ev) => {
 syncTheme();
 
 // ---------------------------------------------------------------------------
+// Presentation mode: large type for a projector, admin panels hidden. Press P.
+// ---------------------------------------------------------------------------
+
+const presentBtn = document.getElementById("present-btn");
+const syncPresent = () => presentBtn.setAttribute("aria-pressed", String(root.classList.contains("present")));
+function togglePresent() {
+  const on = root.classList.toggle("present");
+  try { localStorage.setItem("fv-present", on ? "on" : "off"); } catch {}
+  syncPresent();
+  // The graph is laid out for its drawn size, so redraw the results page.
+  const m = location.hash.match(/^#\/e\/([\w-]+)\/results$/);
+  if (m) renderResults(m[1], { keep: true });
+}
+presentBtn.onclick = togglePresent;
+document.addEventListener("keydown", (ev) => {
+  if (ev.key.toLowerCase() !== "p" || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  if (ev.target.closest("input, textarea, select, [contenteditable]") || document.querySelector("dialog[open]")) return;
+  togglePresent();
+});
+syncPresent();
+
+// ---------------------------------------------------------------------------
 // Home
 // ---------------------------------------------------------------------------
 
@@ -330,10 +352,13 @@ const short = (s, n = 14) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 // Width the graph column will have, from the layout in style.css. The SVG is
 // drawn at this size so that one SVG unit is one screen pixel and text stays legible.
+// In presentation mode the drawing is laid out smaller than its column and
+// scaled up, which enlarges every label and vertex by the same factor.
 const graphWidth = () => {
-  const w = Math.min(app.clientWidth, 1080);
-  if (document.body.classList.contains("present")) return Math.min(w - 106, 900);
-  return w < 760 ? w - 66 : ((w - 106) * 1.2) / 2.2;
+  const present = root.classList.contains("present");
+  const w = Math.min(app.clientWidth, present ? 1600 : 1080);
+  const col = w < 760 ? w - 66 : present ? ((w - 106) * 1.6) / 2.6 : ((w - 106) * 1.2) / 2.2;
+  return present && w >= 760 ? col / 1.6 : col; // a phone graph already fills the screen
 };
 
 // Put each margin label at the first point along its own edge that is clear of
