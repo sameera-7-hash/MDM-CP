@@ -49,6 +49,8 @@ uvicorn backend.main:app --host 0.0.0.0 --port 8000
 - **Presentation mode.** The **Present** button, or the **P** key, enlarges text and charts for a projector and hides bulk entry and admin panels. It stays on after a reload.
 - **Syllabus tags.** Each section carries a tag such as *Unit 6: Graph theory*. Hover, focus or tap it for a one-line explanation of the concept used.
 - **Ballot.** Drag with a mouse, or with a finger on the ⋮⋮ handle (a swipe elsewhere on the row still scrolls the page). The ↑/↓ buttons and Alt + ↑/↓ also work. Moves animate and are announced to screen readers. Casting shows a stamped confirmation with your ranking.
+- **A formula beside every result.** Each chart, table and graph shows the formula that produced it, a one-line explanation, and a *Here* line with this election's numbers plugged in (for example *m = ⌊17 / 2⌋ + 1 = 9*). The **How it works** page has the full formula sheet, grouped by syllabus unit.
+- **Animations.** Sections fade in as you scroll, bars grow, graph edges draw themselves, vertices pop in, counts tick up and proof checks tick in one by one. They never replay during live refreshes and switch off when the device asks for reduced motion.
 - **Light and dark themes.** These follow the device setting until you pick one with the moon/sun button.
 - **Accessibility.** Keyboard access everywhere, a visible focus ring, a skip link, labelled controls, and WCAG AA colour contrast. axe-core reports no violations on any page in either theme.
 

@@ -84,6 +84,9 @@ async function route() {
   const h1 = app.querySelector("h1, h2");
   document.title = h1 ? `${h1.textContent.trim()} · FairVote` : "FairVote";
   if (route.ran) app.focus({ preventScroll: true });
+  app.classList.remove("enter");
+  void app.offsetWidth; // restart the CSS animation
+  app.classList.add("enter");
   route.ran = true;
 }
 window.addEventListener("hashchange", (ev) => {
@@ -434,6 +437,119 @@ async function renderVote(id) {
 // Results
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Formulas: every formula FairVote uses, with a one-line explanation. Shown
+// beside the result it produces, and all together on the How it works page.
+// ---------------------------------------------------------------------------
+
+const FORMULAS = {
+  plurality: { name: "Plurality score", unit: 2,
+    eq: "P(<i>c</i>) = Σ<sub><i>b</i>∈<i>B</i></sub> [ <i>b</i><sub>1</sub> = <i>c</i> ]",
+    why: "Each ballot b gives one point to its first choice b₁. The bracket is 1 when true and 0 otherwise; the largest P(c) wins." },
+  borda: { name: "Borda score", unit: 2,
+    eq: "B(<i>c</i>) = Σ<sub><i>b</i>∈<i>B</i></sub> ( <i>n</i> − 1 − pos<sub><i>b</i></sub>(<i>c</i>) )",
+    why: "pos_b(c) is c's place on ballot b, counting from 0, so first place earns n − 1 points and last place earns 0." },
+  bordaTotal: { name: "Borda total", unit: 2,
+    eq: "Σ<sub><i>c</i></sub> B(<i>c</i>) = <i>v</i> · <i>n</i>(<i>n</i> − 1) / 2",
+    why: "Every ballot hands out 0 + 1 + … + (n − 1) points, an arithmetic series." },
+  topTwo: { name: "Top-two support", unit: 2,
+    eq: "T<sub>2</sub>(<i>c</i>) = | { <i>b</i> ∈ <i>B</i> : pos<sub><i>b</i></sub>(<i>c</i>) ≤ 1 } |",
+    why: "How many ballots put c first or second. It is why Borda can reward a candidate few people rank first." },
+  majority: { name: "Majority threshold", unit: 2,
+    eq: "<i>m</i> = ⌊ <i>v</i> / 2 ⌋ + 1",
+    why: "Instant runoff stops as soon as one candidate holds at least m of the v ballots, which is more than half." },
+  irvElim: { name: "Runoff elimination", unit: 2,
+    eq: "<i>x</i><sub>out</sub> = argmin<sub><i>c</i></sub> count<sub><i>r</i></sub>(<i>c</i>)",
+    why: "Otherwise the candidate with the fewest votes in round r is removed and each of their ballots moves to its next surviving choice. Ties for last go to the lowest Borda score." },
+  pairwise: { name: "Pairwise matrix", unit: 6,
+    eq: "<i>d</i>[<i>x</i>][<i>y</i>] = | { <i>b</i> ∈ <i>B</i> : <i>x</i> ≻<sub><i>b</i></sub> <i>y</i> } |",
+    why: "The number of ballots that rank x above y: the weighted adjacency matrix of the preference digraph." },
+  complement: { name: "Pair completeness", unit: 6,
+    eq: "<i>d</i>[<i>x</i>][<i>y</i>] + <i>d</i>[<i>y</i>][<i>x</i>] = <i>v</i>",
+    why: "Every voter ranks one of the two above the other, so opposite cells always add up to the number of ballots." },
+  edge: { name: "Majority edge", unit: 6,
+    eq: "<i>x</i> → <i>y</i> ⇔ <i>d</i>[<i>x</i>][<i>y</i>] &gt; <i>d</i>[<i>y</i>][<i>x</i>]",
+    why: "Draw an edge from x to y when a majority prefers x. With no ties every pair gets exactly one edge, which makes a tournament." },
+  degree: { name: "Out-degree and in-degree", unit: 6,
+    eq: "deg<sup>+</sup>(<i>x</i>) = | { <i>y</i> : <i>x</i> → <i>y</i> } |,  deg<sup>−</sup>(<i>x</i>) = | { <i>y</i> : <i>y</i> → <i>x</i> } |",
+    why: "Out-degree counts head-to-head wins; in-degree counts losses." },
+  handshake: { name: "Handshake lemma for digraphs", unit: 6,
+    eq: "Σ<sub><i>x</i></sub> deg<sup>+</sup>(<i>x</i>) = Σ<sub><i>x</i></sub> deg<sup>−</sup>(<i>x</i>) = |<i>E</i>|",
+    why: "Each edge adds one to exactly one out-degree and one in-degree." },
+  condorcet: { name: "Condorcet winner and loser", unit: 6,
+    eq: "deg<sup>+</sup>(<i>c</i>) = <i>n</i> − 1   (loser: deg<sup>−</sup>(<i>c</i>) = <i>n</i> − 1)",
+    why: "A Condorcet winner beats all n − 1 rivals head-to-head; a Condorcet loser loses to all of them." },
+  cycle: { name: "Directed cycle", unit: 6,
+    eq: "<i>x</i><sub>1</sub> → <i>x</i><sub>2</sub> → ⋯ → <i>x</i><sub><i>k</i></sub> → <i>x</i><sub>1</sub>",
+    why: "The majority preference goes round in a circle, so it is not transitive (the Condorcet paradox)." },
+  copeland: { name: "Copeland score", unit: 6,
+    eq: "Cop(<i>x</i>) = deg<sup>+</sup>(<i>x</i>) + ½ · ties(<i>x</i>)",
+    why: "Wins plus half a point per tied pair. The Smith set is always a prefix of the Copeland ranking, so only prefixes need checking." },
+  smith: { name: "Smith set", unit: 6,
+    eq: "smallest <i>S</i> ≠ ∅ with ∀<i>s</i> ∈ <i>S</i>, ∀<i>t</i> ∉ <i>S</i> : <i>s</i> → <i>t</i>",
+    why: "The smallest group of candidates in which every member beats everyone outside it." },
+  hamiltonian: { name: "Hamiltonian path (Rédei)", unit: 6,
+    eq: "<i>v</i><sub>1</sub> → <i>v</i><sub>2</sub> → ⋯ → <i>v</i><sub><i>n</i></sub>",
+    why: "Every tournament has a path through all vertices. Insert each new vertex just before the first one it beats; that insertion is the induction proof." },
+  factorial: { name: "Possible rankings", unit: 2,
+    eq: "<i>n</i>! = <i>n</i> · (<i>n</i> − 1) ⋯ 2 · 1",
+    why: "The number of ways to order n candidates (permutations)." },
+  stars: { name: "Ballot profiles", unit: 2,
+    eq: "C(<i>n</i>! + <i>v</i> − 1, <i>v</i>)",
+    why: "Balls and bins (stars and bars): v identical voters dropped into n! ranking types." },
+  pairs: { name: "Head-to-head contests", unit: 2,
+    eq: "C(<i>n</i>, 2) = <i>n</i>(<i>n</i> − 1) / 2",
+    why: "Unordered pairs of candidates: each pair meets once." },
+  tournaments: { name: "Possible tournaments", unit: 2,
+    eq: "2<sup>C(<i>n</i>, 2)</sup>",
+    why: "Each of the C(n, 2) edges can point either way." },
+  doubleCount: { name: "Double counting", unit: 1,
+    eq: "Σ<sub><i>x</i>≠<i>y</i></sub> <i>d</i>[<i>x</i>][<i>y</i>] = <i>v</i> · C(<i>n</i>, 2)",
+    why: "Counting pairwise preferences by matrix cells and by ballots must give the same total." },
+};
+
+// A formula box. `here` is HTML that is already escaped: the formula with this
+// election's numbers plugged in.
+function fx(key, here = "") {
+  const f = FORMULAS[key];
+  return `<div class="formula">
+    <div class="f-eq math" role="math" aria-label="${esc(f.name)}">${f.eq}</div>
+    <p class="f-why">${esc(f.why)}</p>
+    ${here ? `<p class="f-here"><span>Here</span>${here}</p>` : ""}
+  </div>`;
+}
+
+// Animated entrances. Sections fade in as they scroll into view; bars, graph
+// edges, checks and counters run their own animation when their section appears.
+// Live refreshes pass instant = true so nothing replays every 3 seconds.
+function reveal(scope, instant) {
+  const steps = scope.querySelectorAll(".step");
+  if (instant || matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) {
+    steps.forEach((s) => s.classList.add("in"));
+    return;
+  }
+  const io = new IntersectionObserver((entries) => entries.forEach((en) => {
+    if (!en.isIntersecting) return;
+    en.target.classList.add("in");
+    countUp(en.target);
+    io.unobserve(en.target);
+  }), { rootMargin: "0px 0px -6% 0px", threshold: 0.05 });
+  steps.forEach((s) => { s.classList.add("will-reveal"); io.observe(s); });
+}
+
+// Count whole numbers up from zero.
+function countUp(scope) {
+  scope.querySelectorAll("[data-count]").forEach((el) => {
+    const target = +el.dataset.count, t0 = performance.now(), dur = 900;
+    const tick = (now) => {
+      const p = Math.min(1, (now - t0) / dur), eased = 1 - (1 - p) ** 3;
+      el.textContent = Math.round(target * eased).toLocaleString();
+      if (p < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
 const METHODS = [
   { key: "plurality", name: "Plurality", color: "var(--m-plurality)", how: "Most first-choice votes." },
   { key: "borda", name: "Borda count", color: "var(--m-borda)", how: "Points by rank: n−1 for first, 0 for last." },
@@ -445,8 +561,8 @@ function bars(scores, winners, color) {
   const max = Math.max(1, ...Object.values(scores));
   return `<div class="bars" style="--m:${color}">${Object.entries(scores)
     .sort((a, b) => b[1] - a[1])
-    .map(([c, v]) => `
-      <div class="bar-row ${winners.includes(c) ? "win" : ""}">
+    .map(([c, v], i) => `
+      <div class="bar-row ${winners.includes(c) ? "win" : ""}" style="--i:${i}">
         <span class="name">${esc(c)}</span>
         <div class="bar-track"><div class="bar-fill" style="width:${(v / max) * 100}%"></div></div>
         <span class="val">${v}</span>
@@ -536,7 +652,7 @@ function graphSVG(candidates, t, width) {
     const x0 = anchor === "middle" ? lx - w / 2 : anchor === "start" ? lx : lx - w;
     obstacles.push({ x: p.x - r - 3, y: p.y - r - 3, w: 2 * r + 6, h: 2 * r + 6 }, { x: x0, y: ly - 14, w, h: 18 });
     const cls = c === t.condorcet_winner ? "cw" : smith.has(c) ? "smith" : "";
-    return `<g class="node ${cls}" data-c="${esc(c)}" tabindex="0" role="button" aria-pressed="false"
+    return `<g class="node ${cls}" style="--k:${candidates.indexOf(c)}" data-c="${esc(c)}" tabindex="0" role="button" aria-pressed="false"
         aria-label="${esc(c)}: wins ${t.out_degree[c]}, loses ${t.in_degree[c]}. Show wins and losses.">
       <circle cx="${p.x}" cy="${p.y}" r="${r}"/>
       <text x="${p.x}" y="${p.y + 5}" text-anchor="middle" aria-hidden="true">${t.out_degree[c]}</text>
@@ -564,11 +680,11 @@ function graphSVG(candidates, t, width) {
     }).join("");
   }
 
-  let edges = "";
+  let edges = "", k = 0;
   t.edges.forEach((e) => {
     const s = seg(e.from, e.to), cyc = cycleEdges.has(`${e.from}→${e.to}`);
     const d = `x1="${s.x1}" y1="${s.y1}" x2="${s.x2}" y2="${s.y2}"`;
-    edges += `<g class="edge-g ${cyc ? "cycle" : ""}" data-from="${esc(e.from)}" data-to="${esc(e.to)}">${cyc ? `<line class="halo" ${d}/>` : ""}<line class="edge" ${d}/></g>`;
+    edges += `<g class="edge-g ${cyc ? "cycle" : ""}" data-from="${esc(e.from)}" data-to="${esc(e.to)}" style="--len:${Math.hypot(s.x2 - s.x1, s.y2 - s.y1).toFixed(1)};--k:${k++}">${cyc ? `<line class="halo" ${d}/>` : ""}<line class="edge" ${d}/></g>`;
   });
   t.ties.forEach(([a, b]) => {
     const s = seg(a, b, 0);
@@ -663,13 +779,13 @@ function syllabusTag(unit, tip) {
 }
 
 // One numbered step of the results story. `tags` is a list of [unit, tooltip].
-function step(id, n, title, body, { sub = "", tags = [] } = {}) {
+function step(id, n, title, body, { sub = "", tags = [], after = "" } = {}) {
   return `<section class="section step" id="${id}" aria-labelledby="${id}-h">
     <div class="section-head">
       <h2 id="${id}-h"><span class="step-num" aria-hidden="true">${n}</span>${title}</h2>
       ${tags.length ? `<div class="tags">${tags.map(([u, tip]) => syllabusTag(u, tip)).join("")}</div>` : ""}
     </div>
-    ${sub ? `<p class="muted step-sub">${sub}</p>` : ""}${body}
+    ${sub ? `<p class="muted step-sub">${sub}</p>` : ""}${body}${after}
   </section>`;
 }
 
@@ -949,18 +1065,18 @@ async function renderResults(id, { keep = false } = {}) {
     : r.methods_agree ? "This electorate has a clear consensus winner."
     : "Nothing about the ballots changed, only the rule used to count them."}</div></div>`;
 
-  const methodCards = METHODS.map((m) => {
+  const methodCards = METHODS.map((m, i) => {
     const w = r.summary[m.key];
     const how = m.key === "condorcet" ? r.condorcet_note : w.length > 1 ? "Tie between these candidates." : m.how;
-    return `<div class="card method-card" style="--m:${m.color}">
+    return `<div class="card method-card" style="--m:${m.color};--i:${i}">
       <div class="label">${m.name}</div>
       <div class="winner ${w.length ? "" : "none"}">${w.length ? listNames(w) : "No winner"}</div>
       <p>${esc(how)}</p></div>`;
   }).join("");
 
   const story = r.story.points.length ? `
-    <ul class="story">${r.story.points.map((p) => `
-      <li style="--m:${METHOD_COLOR[p.method] || "var(--green)"}">
+    <ul class="story">${r.story.points.map((p, i) => `
+      <li style="--m:${METHOD_COLOR[p.method] || "var(--green)"};--i:${i}">
         <span class="label">${p.method === "agree" ? "All methods" : METHOD_NAME[p.method]}</span>
         <p>${emphasise(p.text, C)}</p>
       </li>`).join("")}
@@ -991,12 +1107,39 @@ async function renderResults(id, { keep = false } = {}) {
       <p class="muted small note">Rédei's theorem guarantees every tournament has a path through all candidates where each one beats the next. FairVote builds it by insertion, which is the induction proof run as an algorithm.</p>`
       : `<p class="muted small">Needs a complete tournament with no tied pairs.</p>`}`;
 
+  // "Here" lines: each formula with this election's numbers plugged in.
+  const nc = C.length, sorted = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]);
+  const ps = sorted(r.plurality.scores), bs = sorted(r.borda.scores);
+  const rounds = r.instant_runoff.rounds, maj = rounds[0]?.majority_needed;
+  const e0 = t.edges[0], E = t.edges.length;
+  const focus = t.condorcet_winner || ps[0]?.[0] || C[0];
+  const cop = Object.entries(t.copeland).sort((a, b) => b[1] - a[1]);
+  const here = {
+    plurality: `P(${esc(ps[0]?.[0] ?? "")}) = ${ps[0]?.[1] ?? 0};  Σ P = ${ps.map((x) => x[1]).join(" + ")} = ${v} = v`,
+    borda: `n = ${nc}, so places earn ${[...Array(nc).keys()].reverse().join(", ")} points;  B(${esc(bs[0]?.[0] ?? "")}) = ${bs[0]?.[1] ?? 0}`,
+    bordaTotal: `${bs.map((x) => x[1]).join(" + ")} = ${v} · ${nc} · ${nc - 1} / 2 = ${(v * nc * (nc - 1)) / 2}`,
+    majority: `m = ⌊${v} / 2⌋ + 1 = ${maj}`,
+    irvElim: rounds.filter((x) => x.eliminated).map((x, i) => `round ${i + 1}: ${esc(x.eliminated)} (${x.counts[x.eliminated]})`).join(";  ") || "nobody: a majority in round 1",
+    pairwise: e0 ? `d[${esc(e0.from)}][${esc(e0.to)}] = ${e0.for}` : "",
+    complement: e0 ? `${e0.for} + ${e0.against} = ${v} = v` : "",
+    edge: e0 ? `${e0.for} &gt; ${e0.against}, so ${esc(e0.from)} → ${esc(e0.to)}` : "every pair is tied",
+    degree: `deg⁺(${esc(focus)}) = ${t.out_degree[focus]},  deg⁻(${esc(focus)}) = ${t.in_degree[focus]}`,
+    handshake: `${Object.values(t.out_degree).reduce((a, b) => a + b, 0)} = ${Object.values(t.in_degree).reduce((a, b) => a + b, 0)} = ${E}`,
+    condorcet: t.condorcet_winner ? `deg⁺(${esc(t.condorcet_winner)}) = ${nc - 1} = n − 1` : `no vertex has deg⁺ = ${nc - 1}`,
+    cycle: t.cycles.length ? t.cycles[0].map(esc).join(" → ") : "none: the majority relation is transitive here",
+    copeland: cop.map(([c, s]) => `${esc(c)} ${s}`).join(", "),
+    smith: `S = { ${t.smith_set.map(esc).join(", ")} }`,
+    hamiltonian: t.hamiltonian_path ? t.hamiltonian_path.map(esc).join(" → ") : "needs a tournament with no tied pairs",
+  };
+
   const counted = `
     <div class="grid grid-2">
-      <div class="card"><h3>Plurality</h3><p class="muted small">First-choice votes only.</p>${bars(r.plurality.scores, r.plurality.winners, "var(--m-plurality)")}</div>
-      <div class="card"><h3>Borda count</h3><p class="muted small">Rank i (from 0) earns n − 1 − i points. Total = v·n(n−1)/2 = ${v * C.length * (C.length - 1) / 2}.</p>${bars(r.borda.scores, r.borda.winners, "var(--m-borda)")}</div>
+      <div class="card" style="--m:var(--m-plurality)"><h3>Plurality</h3>${fx("plurality", here.plurality)}${bars(r.plurality.scores, r.plurality.winners, "var(--m-plurality)")}</div>
+      <div class="card" style="--m:var(--m-borda)"><h3>Borda count</h3>${fx("borda", here.borda)}${bars(r.borda.scores, r.borda.winners, "var(--m-borda)")}${fx("bordaTotal", here.bordaTotal)}</div>
     </div>
-    <div class="card irv-card"><h3>Instant runoff, round by round</h3>${irvStepper(r, C)}</div>`;
+    <div class="card irv-card" style="--m:var(--m-irv)"><h3>Instant runoff, round by round</h3>
+      <div class="formulas two">${fx("majority", here.majority)}${fx("irvElim", here.irvElim)}</div>
+      ${irvStepper(r, C)}</div>`;
 
   const graph = `
     <div class="card graph-wrap">
@@ -1006,22 +1149,36 @@ async function renderResults(id, { keep = false } = {}) {
         <p class="muted small note">The number inside each vertex is its out-degree: how many head-to-head contests it wins.</p>
       </div>
       <div>${graphFacts}</div>
+      <div class="graph-formulas">
+        <h3 class="sub-h">Formulas used in this graph</h3>
+        <div class="formulas two" style="--m:var(--indigo)">
+          ${fx("edge", here.edge)}${fx("degree", here.degree)}${fx("handshake", here.handshake)}${fx("condorcet", here.condorcet)}
+          ${fx("cycle", here.cycle)}${fx("copeland", here.copeland)}${fx("smith", here.smith)}${fx("hamiltonian", here.hamiltonian)}
+        </div>
+      </div>
     </div>
-    <div class="card"><h3>Pairwise preference matrix</h3>${matrix}</div>`;
+    <div class="card" style="--m:var(--indigo)"><h3>Pairwise preference matrix</h3>
+      <div class="formulas two">${fx("pairwise", here.pairwise)}${fx("complement", here.complement)}</div>
+      ${matrix}</div>`;
 
+  const stat = (label, value, key, plug, count = true) => `
+    <div class="stat"><div class="k">${label}</div>
+      <div class="v"${count && Number.isSafeInteger(value) ? ` data-count="${value}"` : ""}>${typeof value === "number" ? value.toLocaleString() : esc(value)}</div>
+      <div class="f math">${FORMULAS[key].eq}${plug ? ` = ${plug}` : ""}</div>
+      <div class="e">${esc(FORMULAS[key].why)}</div></div>`;
   const counting = `
     <div class="stat-grid">
-      <div class="stat"><div class="k">Possible rankings</div><div class="v">${k.possible_rankings.toLocaleString()}</div><div class="f">n! = ${C.length}!</div></div>
-      <div class="stat"><div class="k">Rankings actually used</div><div class="v">${k.distinct_rankings_used}</div><div class="f">of ${k.possible_rankings.toLocaleString()}</div></div>
-      <div class="stat"><div class="k">Possible election outcomes</div><div class="v">${esc(k.ballot_profiles)}</div><div class="f">C(n! + v − 1, v), balls and bins</div></div>
-      <div class="stat"><div class="k">Head-to-head contests</div><div class="v">${k.pairwise_contests}</div><div class="f">C(n, 2)</div></div>
-      <div class="stat"><div class="k">Possible tournaments</div><div class="v">${k.possible_tournaments.toLocaleString()}</div><div class="f">2^C(n, 2) orientations of Kₙ</div></div>
+      ${stat("Possible rankings", k.possible_rankings, "factorial", `${nc}!`)}
+      ${stat("Possible election outcomes", k.ballot_profiles, "stars", `C(${k.possible_rankings.toLocaleString()} + ${v} − 1, ${v})`, false)}
+      ${stat("Head-to-head contests", k.pairwise_contests, "pairs", `${nc} · ${nc - 1} / 2`)}
+      ${stat("Possible tournaments", k.possible_tournaments, "tournaments", `2<sup>${k.pairwise_contests}</sup>`)}
+      ${stat("Pairwise preferences counted", v * k.pairwise_contests, "doubleCount", `${v} × ${k.pairwise_contests}`)}
     </div>
-    <p class="muted small note">"Possible election outcomes" counts distinct anonymous ballot profiles: ${v} identical voters (balls) dropped into ${k.possible_rankings.toLocaleString()} ranking types (bins). The exact number has ${k.ballot_profiles_digits} digit${k.ballot_profiles_digits === 1 ? "" : "s"}.</p>`;
+    <p class="muted small note">Only ${k.distinct_rankings_used} of the ${k.possible_rankings.toLocaleString()} possible rankings were actually used. "Possible election outcomes" counts distinct anonymous ballot profiles: ${v} identical voters (balls) dropped into ${k.possible_rankings.toLocaleString()} ranking types (bins). The exact number has ${k.ballot_profiles_digits} digit${k.ballot_profiles_digits === 1 ? "" : "s"}.</p>`;
 
   const proofs = `
-    <div class="card"><ul class="checks">${r.verification.map((c) => `
-      <li><span class="tick ${c.passed ? "pass" : "fail"}" aria-hidden="true">${c.passed ? "✓" : "✗"}</span>
+    <div class="card"><ul class="checks">${r.verification.map((c, i) => `
+      <li style="--i:${i}"><span class="tick ${c.passed ? "pass" : "fail"}" aria-hidden="true">${c.passed ? "✓" : "✗"}</span>
         <div><strong>${esc(c.name)}</strong> <span class="sr-only">${c.passed ? "passed" : "failed"}</span><div class="stmt">${esc(c.statement)}</div><div class="detail">${esc(c.detail)}</div></div></li>`).join("")}
     </ul></div>`;
 
@@ -1065,7 +1222,7 @@ async function renderResults(id, { keep = false } = {}) {
 
     ${v ? `
     ${step("why", ++n, r.methods_agree ? "Why do the methods agree?" : "Why do the methods disagree?", story,
-      { sub: "Generated from these ballots: every number below comes from the tables further down.", tags: [
+      { sub: "Generated from these ballots: every number below comes from the tables further down.", after: `<div class="formulas two" style="--m:var(--indigo)">${fx("condorcet", here.condorcet)}${fx("topTwo")}</div>`, tags: [
         [6, "“Loses every head-to-head contest” means in-degree n − 1 in the tournament graph; a Condorcet winner has out-degree n − 1."]] })}
 
     ${step("counted", ++n, "How each method counted", counted, { tags: [
@@ -1085,6 +1242,7 @@ async function renderResults(id, { keep = false } = {}) {
 
     ${admin}`;
 
+  reveal(app, keep);
   if (v) bindGraph(document.getElementById("graph-box"), C, t);
   bindIRV(id, r);
   document.getElementById("refresh").onclick = () => renderResults(id, { keep: true });
@@ -1176,6 +1334,14 @@ function renderAbout() {
 
       <h2>4. Proof of correct counting (Unit 1)</h2>
       <p>Every results page re-checks invariants that must hold for any valid set of ballots: plurality votes sum to v; Borda points sum to v·n(n−1)/2; d[a][b] + d[b][a] = v for every pair; double counting gives v·C(n, 2) pairwise preferences; and out-degrees and in-degrees both sum to the number of edges.</p>
+
+      <h2 id="formula-sheet">5. Formula sheet</h2>
+      <p class="muted">Every formula FairVote uses, grouped by syllabus unit. On a results page each one also appears next to the result it produces, with that election's numbers plugged in.</p>
+      ${[2, 6, 1].map((u) => `
+        <h3 class="sheet-h"><span class="unit-chip" data-unit="${u}">${UNITS[u]}</span></h3>
+        <div class="formulas sheet">${Object.entries(FORMULAS).filter(([, f]) => f.unit === u).map(([key, f]) => `
+          <div class="sheet-item"><div class="sheet-name">${esc(f.name)}</div>${fx(key)}</div>`).join("")}
+        </div>`).join("")}
 
       <div class="actions"><a class="btn btn-primary" href="#/">Try a demo</a></div>
     </article>`;
