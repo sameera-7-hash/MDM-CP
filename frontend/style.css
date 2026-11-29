@@ -785,3 +785,5 @@ main.container { padding-bottom: 5rem; }
   .slide-checks { font-size: 1.35rem; }
   .slide-fact, .slide-lead { font-size: 1.7rem; }
 }
+@media (max-width: 560px) { #dock-summary { display: none; } }
+@media (max-width: 560px) { #dock-summary-sep { display: none; } }

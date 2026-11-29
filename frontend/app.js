@@ -1128,6 +1128,8 @@ async function renderResults(id, { keep = false } = {}) {
     open: [...app.querySelectorAll("details[id]")].filter((d) => d.open).map((d) => d.id),
     focus: document.activeElement?.id,
     bulk: document.getElementById("bulk")?.value,
+    // Async panels: keep their last contents so nothing below them jumps while they reload.
+    boxes: Object.fromEntries(["fragility-box", "audit-box"].map((b) => [b, document.getElementById(b)?.innerHTML]).filter(([, h]) => h)),
   };
   const e = r.election, C = e.candidates, t = r.tournament, k = r.combinatorics, v = e.ballot_count;
 
@@ -1383,6 +1385,7 @@ async function renderResults(id, { keep = false } = {}) {
   bindLivePanel(id);
 
   if (saved) {
+    Object.entries(saved.boxes).forEach(([b, html]) => { const el = document.getElementById(b); if (el) el.innerHTML = html; });
     saved.open.forEach((d) => document.getElementById(d)?.setAttribute("open", ""));
     if (saved.bulk) document.getElementById("bulk").value = saved.bulk;
     if (saved.focus) document.getElementById(saved.focus)?.focus({ preventScroll: true });
