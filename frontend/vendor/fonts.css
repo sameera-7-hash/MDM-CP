@@ -1,5 +1,5 @@
 /* Self-hosted fonts (SIL Open Font License, see fonts/OFL-*.txt), so the app
-   looks the same without internet. Latin subset only. Fraunces and IBM Plex
+   looks the same without internet. Latin subset only. Great Vibes (welcome page title) is static. Fraunces and IBM Plex
    Sans are variable fonts: one file covers every weight FairVote uses. */
 @font-face {
   font-family: "Fraunces";
@@ -28,4 +28,12 @@
   font-weight: 500;
   font-display: swap;
   src: url("fonts/ibm-plex-mono-500-latin.woff2") format("woff2");
+}
+/* Great Vibes: the calligraphic script on the welcome page title only. */
+@font-face {
+  font-family: "Great Vibes";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/great-vibes-latin.woff2") format("woff2");
 }

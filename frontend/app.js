@@ -63,7 +63,10 @@ const timeAgo = (t) => {
 // ---------------------------------------------------------------------------
 
 async function route() {
+  // The bare address opens the welcome page; links to a ballot or results page go straight there.
+  if (!route.ran && !location.hash) history.replaceState(null, "", "#/welcome");
   const hash = location.hash.slice(1) || "/";
+  document.documentElement.classList.toggle("splash-on", hash === "/welcome");
   document.querySelectorAll(".nav a").forEach((a) => {
     const here = a.getAttribute("href") === `#${hash}`;
     a.classList.toggle("active", here);
@@ -80,6 +83,7 @@ async function route() {
     else if (m) await renderResults(m[1]);
     else if (hash === "/about") renderAbout();
     else if (hash === "/check") await renderCheck();
+    else if (hash === "/welcome") renderSplash();
     else await renderHome();
   } catch (err) {
     app.innerHTML = `<div class="card empty"><h2>Couldn't load this page</h2><p>${esc(err.message)}</p><a class="btn" href="#/">Back to elections</a></div>`;
@@ -88,7 +92,7 @@ async function route() {
   updateSyllabusDock();
   // Name the page and move focus to it, so screen readers announce the new view.
   const h1 = app.querySelector("h1, h2");
-  document.title = h1 ? `${h1.textContent.trim()} · FairVote` : "FairVote";
+  document.title = h1 && hash !== "/welcome" ? `${h1.textContent.trim()} · FairVote` : "FairVote";
   if (route.ran) app.focus({ preventScroll: true });
   app.classList.remove("enter");
   void app.offsetWidth; // restart the CSS animation

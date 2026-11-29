@@ -19,11 +19,11 @@ pip install -r requirements.txt
 uvicorn backend.main:app --host 0.0.0.0 --port 8000
 ```
 
-Open http://localhost:8000. The API docs are at http://localhost:8000/docs. One command runs everything: the FastAPI server also serves the frontend.
+Open http://localhost:8000: it starts on a **welcome page**; press Enter (or **Enter FairVote**) for the elections home page. The API docs are at http://localhost:8000/docs. One command runs everything: the FastAPI server also serves the frontend.
 
 If PowerShell refuses to run `Activate.ps1`, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or skip activation and use `.venv\Scripts\python.exe -m uvicorn backend.main:app --host 0.0.0.0 --port 8000`.
 
-Run the tests with `python -m pytest` (864 tests, about 15 seconds).
+Run the tests with `python -m pytest` (865 tests, about 15 seconds).
 
 ### Before the viva: the pre-viva check
 
@@ -34,6 +34,8 @@ Open **Pre-viva check** (link on the home page, or `#/check`). It shows this lap
 - With the projector set to **Extend** (Windows + P), open the speaker window on the laptop screen so notes stay off the projector.
 
 ## Features
+
+**Welcome page**: a calligraphic title (Great Vibes, self-hosted) and an engraved seal drawn in SVG: a four-candidate tournament with one arrow per pair (C(4,2) = 6) and a three-way cycle, a ring of 24 marks for the 4! rankings, and ballot slips drifting in. Follows the theme, respects reduced motion, and leads to the home page. Links to a ballot or results page (the QR codes) skip it.
 
 **Results page as a story**, eight numbered steps: who won, why they disagree, how each method counted, the tournament graph, how fragile the result is, counting, proofs, and receipts.
 
@@ -56,7 +58,7 @@ Receipts use a small public prime (p = 10007) and generator (g = 5), so anyone c
 
 ## Viva script (about 8 minutes)
 
-Before starting: run the pre-viva check, press **P** for presentation mode.
+Before starting: run the pre-viva check, press **P** for presentation mode, and open the bare address so the welcome page is on screen as the audience sits down.
 
 1. **The problem (1 min).** Home page → **Real-world scenarios** → load *Student project fund (classic paradox)* → **Story mode**. Slides 1–2: 19 students, 4 proposals, 4! = 24 possible rankings, only 4 used.
 2. **Four winners (1 min).** Slide 3: Sports (plurality), Library (Borda), Shuttle (instant runoff), Solar (Condorcet and Copeland). Slide 4: why, one sentence per method.
@@ -108,8 +110,9 @@ fairvote/
 │   └── demos.py       # the original three demos
 ├── frontend/
 │   ├── index.html, style.css, app.js
+│   ├── splash.js      # the welcome page
 │   ├── check.js, report.js, fragility.js, audit.js, story-mode.js
-│   └── vendor/        # self-hosted fonts (OFL) and QR library (MIT)
+│   └── vendor/        # self-hosted fonts (OFL, incl. Great Vibes) and QR library (MIT)
 ├── tests/
 ├── requirements.txt
 ├── requirements-dev.txt  # adds Playwright, used only for screenshots during development

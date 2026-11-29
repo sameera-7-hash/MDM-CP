@@ -60,3 +60,16 @@ def test_devices_endpoint_counts_other_clients(client):
     body = client.get("/api/devices").json()
     assert body["window_seconds"] == devices.WINDOW
     assert len(body["devices"]) == 1
+
+
+def test_welcome_page_is_served_offline(client):
+    """The welcome page script and its calligraphic font are local, with the font's licence alongside."""
+    assert client.get("/splash.js").status_code == 200
+    font = client.get("/vendor/fonts/great-vibes-latin.woff2")
+    assert font.status_code == 200 and font.content[:4] == b"wOF2"
+    assert (FRONTEND / "vendor" / "fonts" / "OFL-GreatVibes.txt").exists()
+    assert '"Great Vibes"' in (FRONTEND / "vendor" / "fonts.css").read_text(encoding="utf-8")
+    html = (FRONTEND / "index.html").read_text(encoding="utf-8")
+    assert '<script src="splash.js"></script>' in html
+    splash = (FRONTEND / "splash.js").read_text(encoding="utf-8")
+    assert not re.findall(r"https?://", splash)
