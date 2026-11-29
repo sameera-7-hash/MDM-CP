@@ -255,7 +255,7 @@ legend { font-weight: 500; font-size: .9rem; margin-bottom: 6px; padding: 0; }
 .bar-row .val { font-family: var(--mono); text-align: right; }
 .bar-row.win .name { font-weight: 600; }
 
-.table-wrap { overflow-x: auto; }
+.table-wrap { overflow-x: auto; position: relative; } /* contains .sr-only labels inside wide tables */
 table { border-collapse: collapse; width: 100%; font-size: .9rem; }
 th, td { padding: 8px 10px; border-bottom: 1px solid var(--rule); text-align: left; white-space: nowrap; }
 th { font-weight: 600; color: var(--ink-2); font-size: .8rem; }
@@ -713,3 +713,5 @@ body {
 .proof-lines { margin: 8px 0; padding-left: 1.4em; font-size: .9rem; display: grid; gap: 3px; }
 .trace { margin: 4px 0 0; padding-left: 1.4em; display: grid; gap: 3px; }
 .cycle-break-note { display: block; margin-top: 6px; font-size: .9rem; }
+.tag[data-unit="3"], .unit-chip[data-unit="3"] { --u: var(--m-copeland); }
+.tag[data-unit="5"], .unit-chip[data-unit="5"] { --u: var(--stamp); }

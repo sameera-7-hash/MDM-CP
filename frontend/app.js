@@ -528,6 +528,18 @@ const FORMULAS = {
   tournaments: { name: "Possible tournaments", unit: 2,
     eq: "2<sup>C(<i>n</i>, 2)</sup>",
     why: "Each of the C(n, 2) edges can point either way." },
+  pigeonhole: { name: "Pigeonhole: repeated ballots", unit: 3,
+    eq: "<i>V</i> &gt; <i>n</i>! ⇒ two ballots are identical;  some ranking is cast ≥ ⌈ <i>V</i> / <i>n</i>! ⌉ times",
+    why: "n! rankings are the pigeonholes and the V ballots are the pigeons. More pigeons than holes forces a shared hole." },
+  pigeonholeFirst: { name: "Pigeonhole: first choices", unit: 3,
+    eq: "max<sub><i>c</i></sub> P(<i>c</i>) ≥ ⌈ <i>V</i> / <i>n</i> ⌉",
+    why: "V first choices shared among n candidates: if every candidate had fewer than V/n, the total would be below V." },
+  inclusionExclusion: { name: "Inclusion–exclusion", unit: 3,
+    eq: "|¬A ∩ ¬B| = <i>n</i>! − |A| − |B| + |A ∩ B| = <i>n</i>! − 2(<i>n</i> − 1)! + (<i>n</i> − 2)!",
+    why: "A = rankings with X first, B = rankings with Y last. Subtracting both removes the rankings with X first and Y last twice, so add them back once." },
+  derangement: { name: "Derangements", unit: 3,
+    eq: "D<sub><i>n</i></sub> = <i>n</i>! Σ<sub><i>k</i>=0</sub><sup><i>n</i></sup> (−1)<sup><i>k</i></sup> / <i>k</i>!  ≈ <i>n</i>! / e",
+    why: "Rankings that put no candidate in the same place as a reference ranking: inclusion–exclusion over the n fixed points." },
   doubleCount: { name: "Double counting", unit: 1,
     eq: "Σ<sub><i>x</i>≠<i>y</i></sub> <i>d</i>[<i>x</i>][<i>y</i>] = <i>v</i> · C(<i>n</i>, 2)",
     why: "Counting pairwise preferences by matrix cells and by ballots must give the same total." },
@@ -542,6 +554,22 @@ function fx(key, here = "") {
     <p class="f-why">${esc(f.why)}</p>
     ${here ? `<p class="f-here"><span>Here</span>${here}</p>` : ""}
   </div>`;
+}
+
+// Unit 3 cards for the counting step, with this election's numbers plugged in.
+function insightCards(ins) {
+  if (!ins) return "";
+  const ph = ins.pigeonhole, ie = ins.inclusion_exclusion, de = ins.derangements;
+  const series = [...Array(de.n + 1).keys()].map((kk) => (kk === 0 ? "1" : `${kk % 2 ? "−" : "+"} 1/${kk}!`)).join(" ");
+  const ballots = (x) => `${x} of ${ph.voters} cast ballot${ph.voters === 1 ? "" : "s"}`;
+  return `
+    <h3 class="sub-h">What the counting guarantees about these ballots</h3>
+    <div class="formulas two" style="--m:var(--m-borda)">
+      ${fx("pigeonhole", `n! = ${ph.rankings} rankings, V = ${ph.voters}: ${ph.repeat_forced ? `${ph.voters} &gt; ${ph.rankings}, so a repeat is forced` : `${ph.voters} ≤ ${ph.rankings}, so no repeat is forced`}; bound ⌈${ph.voters} / ${ph.rankings}⌉ = ${ph.ranking_bound}, actual maximum ${ph.ranking_max} (${ph.ranking_max_example.map(esc).join(" › ")})`)}
+      ${fx("pigeonholeFirst", `⌈${ph.voters} / ${ph.n}⌉ = ${ph.first_bound} ≤ actual maximum ${ph.first_max} (${ph.first_max_candidates.map(esc).join(", ")})`)}
+      ${fx("inclusionExclusion", `X = ${esc(ie.x)} (Borda first), Y = ${esc(ie.y)} (Borda last): ${ie.total} − ${ie.x_first} − ${ie.y_last} + ${ie.both} = ${ie.count} of ${ie.total} rankings; ${ballots(ie.cast)} qualify`)}
+      ${fx("derangement", `reference = Borda order ${de.reference.map(esc).join(" › ")}: D<sub>${de.n}</sub> = ${de.total}(${series}) = ${de.d_n} of ${de.total} rankings (${(100 * de.fraction).toFixed(1)}%); ${ballots(de.cast)} disagree in every position (${de.expected_if_random.toFixed(1)} expected if ballots were random)`)}
+    </div>`;
 }
 
 // Animated entrances. Sections fade in as they scroll into view; bars, graph
@@ -797,6 +825,8 @@ const METHOD_NAME = Object.fromEntries(METHODS.map((m) => [m.key, m.name]));
 const UNITS = {
   1: "Unit 1: Proof of correctness",
   2: "Unit 2: Counting",
+  3: "Unit 3: Pigeonhole, inclusion–exclusion",
+  5: "Unit 5: Modular arithmetic",
   6: "Unit 6: Graph theory",
 };
 
@@ -1231,6 +1261,7 @@ async function renderResults(id, { keep = false } = {}) {
       ${stat("Possible tournaments", k.possible_tournaments, "tournaments", `2<sup>${k.pairwise_contests}</sup>`)}
       ${stat("Pairwise preferences counted", v * k.pairwise_contests, "doubleCount", `${v} × ${k.pairwise_contests}`)}
     </div>
+    ${insightCards(r.counting_insights)}
     <p class="muted small note">Only ${k.distinct_rankings_used} of the ${k.possible_rankings.toLocaleString()} possible rankings were actually used. "Possible election outcomes" counts distinct anonymous ballot profiles: ${v} identical voters (balls) dropped into ${k.possible_rankings.toLocaleString()} ranking types (bins). The exact number has ${k.ballot_profiles_digits} digit${k.ballot_profiles_digits === 1 ? "" : "s"}.</p>`;
 
   const proofs = `
@@ -1307,6 +1338,7 @@ async function renderResults(id, { keep = false } = {}) {
              [2, "The instant-runoff search counts its own work: replacing k ballots means choosing k removals and a multiset of k new rankings, C(n! + k − 1, k)."]] }) : ""}
 
     ${step("counting", ++n, "Counting the possibilities", counting, { tags: [
+      [3, "Pigeonhole guarantees repeats and a popular candidate; inclusion–exclusion and derangements count rankings that avoid given positions."],
       [2, "Permutations (n!), balls into bins (C(n! + v − 1, v)), pairs (C(n, 2)) and the 2^C(n, 2) ways to orient every edge of Kₙ."]] })}
 
     ${step("proofs", ++n, "Proof of correct counting", proofs,

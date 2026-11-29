@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field, field_validator
 from . import devices, storage
 from .demos import DEMOS
 from .graphs import copeland, insertion_trace
+from .counting import insights
 from .exports import ballots_csv, parse_ballot_csv, results_csv
 from .robustness import robustness, spoilers
 from .scenarios import SCENARIOS, expand
@@ -219,6 +220,7 @@ def results(eid: str):
     return {"election": _public(e), **analysis,
             "story": explain(e["candidates"], e["ballots"], analysis),
             "copeland": copeland(e["candidates"], analysis["tournament"]),
+            "counting_insights": insights(e["candidates"], e["ballots"], analysis),
             "hamiltonian_steps": insertion_trace(e["candidates"], analysis["tournament"]) if e["ballots"] else None}
 
 
