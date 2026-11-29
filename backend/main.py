@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 from collections import Counter
 import json
+import os
 import re
 import socket
 from pathlib import Path
@@ -152,8 +153,12 @@ def health():
 
 @app.get("/api/network")
 def network(request: Request):
-    """LAN addresses, so the results page can show a QR code phones can reach."""
-    return {"addresses": lan_addresses(), "port": request.url.port or 80}
+    """LAN addresses, so the results page can show a QR code phones can reach.
+
+    When hosted (on Vercel) there is no LAN: phones use the public address."""
+    if os.environ.get("VERCEL"):
+        return {"addresses": [], "port": None, "hosted": True}
+    return {"addresses": lan_addresses(), "port": request.url.port or 80, "hosted": False}
 
 
 @app.get("/api/devices")

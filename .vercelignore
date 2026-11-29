@@ -1,0 +1,5 @@
+tests/
+docs/
+data/
+.venv/
+requirements-dev.txt
