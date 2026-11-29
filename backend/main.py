@@ -6,6 +6,8 @@ then open http://localhost:8000
 """
 from __future__ import annotations
 
+import hashlib
+from collections import Counter
 import json
 import re
 import socket
@@ -18,6 +20,7 @@ from pydantic import BaseModel, Field, field_validator
 from . import devices, storage
 from .demos import DEMOS
 from .exports import ballots_csv, parse_ballot_csv, results_csv
+from .robustness import robustness, spoilers
 from .scenarios import SCENARIOS, expand
 from .story import explain
 from .voting import analyze, validate_ballot
@@ -79,6 +82,12 @@ class BulkItem(BaseModel):
 
 class BulkIn(BaseModel):
     ballots: list[BulkItem] = Field(min_length=1)
+
+
+class AnalyzeIn(BaseModel):
+    """A hypothetical profile for the what-if simulator; nothing is stored."""
+    candidates: list[str] = Field(min_length=1, max_length=MAX_CANDIDATES)
+    ballots: list[BulkItem] = Field(default_factory=list, max_length=5000)
 
 
 class CsvIn(BaseModel):
@@ -282,6 +291,54 @@ def export_results_json(eid: str):
     e = _get_or_404(eid)
     return _download(json.dumps(results(eid), indent=2, ensure_ascii=False), e["title"],
                      "results.json", "application/json")
+
+
+# ---------------------------------------------------------------------------
+# How fragile is the result?
+# ---------------------------------------------------------------------------
+
+_robust_cache: dict[str, dict] = {}
+
+
+@app.get("/api/elections/{eid}/robustness")
+def election_robustness(eid: str):
+    """Margins of victory per method (exact, or labelled bounds) and cycle breaking."""
+    e = _get_or_404(eid)
+    key = hashlib.sha256(json.dumps([e["candidates"], e["ballots"]]).encode()).hexdigest()
+    if key not in _robust_cache:
+        if len(_robust_cache) > 64:
+            _robust_cache.clear()
+        _robust_cache[key] = robustness(e["candidates"], e["ballots"]) if e["ballots"] else {}
+    return _robust_cache[key]
+
+
+@app.get("/api/elections/{eid}/profile")
+def election_profile(eid: str):
+    """Anonymous ballot profile: each distinct ranking with how many voters cast it."""
+    e = _get_or_404(eid)
+    return [{"ranking": list(r), "count": c} for r, c in Counter(tuple(b) for b in e["ballots"]).most_common()]
+
+
+@app.get("/api/elections/{eid}/spoilers")
+def election_spoilers(eid: str):
+    e = _get_or_404(eid)
+    return spoilers(e["candidates"], e["ballots"]) if e["ballots"] and len(e["candidates"]) > 2 else []
+
+
+@app.post("/api/analyze")
+def analyze_profile(body: AnalyzeIn):
+    """Winners for a hypothetical profile (what-if simulator)."""
+    if len(set(body.candidates)) != len(body.candidates):
+        raise HTTPException(422, "Candidate names must be unique.")
+    if sum(b.count for b in body.ballots) > MAX_BULK_BALLOTS:
+        raise HTTPException(422, f"At most {MAX_BULK_BALLOTS} ballots.")
+    rankings = []
+    for item in body.ballots:
+        _check(item.ranking, body.candidates)
+        rankings.extend([item.ranking] * item.count)
+    r = analyze(body.candidates, rankings)
+    return {"summary": r["summary"], "headline": explain(body.candidates, rankings, r)["headline"],
+            "ballot_count": len(rankings)}
 
 
 # The frontend is served from the same server, so one command runs everything.

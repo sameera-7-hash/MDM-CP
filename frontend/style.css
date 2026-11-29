@@ -672,3 +672,23 @@ body {
   .report-table, .report-points { font-size: 9.5pt; }
   #app.enter > * { animation: none !important; }
 }
+
+/* How fragile is this result? */
+.fragile-table td, .fragile-table th { vertical-align: middle; }
+.fragile-table .big-num { font: 600 1.3rem var(--mono); }
+.dot-m { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--m); margin-right: 8px; }
+#fragility-box > .card + .card { margin-top: 16px; }
+.sim-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 10px 0; }
+.sim-row select { font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--rule-strong); border-radius: 8px; padding: 6px 10px; max-width: 100%; }
+.sim-row input[type=range] { flex: 1 1 200px; accent-color: var(--indigo); min-width: 160px; }
+.sim-slider-label { margin: 0; font-weight: 600; }
+.sim-winners { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); margin-top: 14px; }
+.sim-chip { border: 1px solid var(--rule); border-top: 4px solid var(--m); border-radius: 10px; padding: 10px 12px; background: var(--card); display: grid; gap: 2px; transition: background .3s, transform .3s; }
+.sim-chip .label { font: 500 .7rem var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); }
+.sim-chip strong { font-family: var(--serif); font-size: 1.25rem; }
+.sim-chip.changed { background: var(--stamp-soft); animation: pop .35s cubic-bezier(.2, 1.4, .4, 1); }
+.sim-chip.changed .small { color: var(--ink); font-weight: 500; }
+.sim-meta { margin: 12px 0 0; }
+.spoiler-table td.spoiled { background: var(--stamp-soft); font-weight: 600; }
+.spoil-badge { display: inline-block; margin-left: 4px; font: 600 .68rem var(--mono); text-transform: uppercase; color: var(--ink); border: 1px solid var(--stamp); border-radius: 4px; padding: 0 4px; }
+@media (prefers-reduced-motion: reduce) { .sim-chip.changed { animation: none; } }

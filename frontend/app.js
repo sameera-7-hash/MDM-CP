@@ -1268,6 +1268,11 @@ async function renderResults(id, { keep = false } = {}) {
       tags: [[6, "A tournament is a complete directed graph: out-degree counts wins, a directed cycle is a Condorcet paradox, and Rédei's theorem guarantees a Hamiltonian path."]] })}
     ` : ""}
 
+    ${v ? step("fragile", ++n, "How fragile is this result?", fragilityHTML(), {
+      sub: "How many ballots would have to change before each method picks someone else, and what happens if a losing candidate drops out.",
+      tags: [[1, "Each margin is a small proved lemma (a lower bound plus a change that meets it), checked against brute force over every way to change k ballots."],
+             [2, "The instant-runoff search counts its own work: replacing k ballots means choosing k removals and a multiset of k new rankings, C(n! + k − 1, k)."]] }) : ""}
+
     ${step("counting", ++n, "Counting the possibilities", counting, { tags: [
       [2, "Permutations (n!), balls into bins (C(n! + v − 1, v)), pairs (C(n, 2)) and the 2^C(n, 2) ways to orient every edge of Kₙ."]] })}
 
@@ -1278,6 +1283,7 @@ async function renderResults(id, { keep = false } = {}) {
     ${admin}`;
 
   reveal(app, keep);
+  loadFragility(id, r);
   if (v) bindGraph(document.getElementById("graph-box"), C, t);
   bindIRV(id, r);
   document.getElementById("refresh").onclick = () => renderResults(id, { keep: true });
