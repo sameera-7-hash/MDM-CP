@@ -18,6 +18,7 @@
   --m-borda: #8a3ea0;
   --m-irv: #0f766e;
   --m-condorcet: #c2410c;
+  --m-copeland: #8a5a00;
   --radius: 10px;
   --shadow: 0 1px 0 rgba(27, 33, 48, .04), 0 1px 3px rgba(27, 33, 48, .06);
   --serif: "Fraunces", Georgia, serif;
@@ -47,6 +48,7 @@
   --m-borda: #d39be3;
   --m-irv: #5fd3c6;
   --m-condorcet: #f08a54;
+  --m-copeland: #e8b45a;
   --shadow: none;
   color-scheme: dark;
 }
@@ -692,3 +694,22 @@ body {
 .spoiler-table td.spoiled { background: var(--stamp-soft); font-weight: 600; }
 .spoil-badge { display: inline-block; margin-left: 4px; font: 600 .68rem var(--mono); text-transform: uppercase; color: var(--ink); border: 1px solid var(--stamp); border-radius: 4px; padding: 0 4px; }
 @media (prefers-reduced-motion: reduce) { .sim-chip.changed { animation: none; } }
+
+/* Copeland card and the Hamiltonian path on the graph */
+.grid-5 { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
+.grid-5 > .card + .card { margin-top: 0; }
+.graph-method { border-style: dashed; }
+.graph .ham-badge { display: none; }
+.graph .node .ham-badge circle { fill: var(--m-copeland); stroke: var(--card); stroke-width: 2; }
+.graph .node .ham-badge text { fill: var(--card); font: 700 11px var(--mono); }
+.graph .ham-badge text { fill: var(--card); font: 700 11px var(--mono); }
+.graph .show-path .ham-badge { display: inline; }
+.graph .show-path .edge-g:not(.ham) .edge, .graph .show-path .margin { opacity: .22; }
+.graph .show-path .edge-g.ham .edge { stroke: var(--m-copeland); stroke-width: 4; marker-end: url(#arr-h); opacity: 1; }
+#show-path { margin-top: 8px; }
+#show-path[aria-pressed="true"] { border-color: var(--m-copeland); background: color-mix(in srgb, var(--m-copeland) 14%, var(--card)); }
+.proof { margin-top: 10px; }
+.proof summary { cursor: pointer; font-weight: 600; font-size: .92rem; }
+.proof-lines { margin: 8px 0; padding-left: 1.4em; font-size: .9rem; display: grid; gap: 3px; }
+.trace { margin: 4px 0 0; padding-left: 1.4em; display: grid; gap: 3px; }
+.cycle-break-note { display: block; margin-top: 6px; font-size: .9rem; }

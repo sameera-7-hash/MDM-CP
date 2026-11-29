@@ -504,6 +504,9 @@ const FORMULAS = {
   cycle: { name: "Directed cycle", unit: 6,
     eq: "<i>x</i><sub>1</sub> → <i>x</i><sub>2</sub> → ⋯ → <i>x</i><sub><i>k</i></sub> → <i>x</i><sub>1</sub>",
     why: "The majority preference goes round in a circle, so it is not transitive (the Condorcet paradox)." },
+  copelandDiff: { name: "Copeland ranking (graph-based)", unit: 6,
+    eq: "Cop<sub>±</sub>(<i>x</i>) = deg<sup>+</sup>(<i>x</i>) − deg<sup>−</sup>(<i>x</i>)",
+    why: "Head-to-head wins minus losses; a tied pair counts for neither. It equals 2·Cop(x) − (n − 1), so it ranks candidates exactly as the Copeland score below does." },
   copeland: { name: "Copeland score", unit: 6,
     eq: "Cop(<i>x</i>) = deg<sup>+</sup>(<i>x</i>) + ½ · ties(<i>x</i>)",
     why: "Wins plus half a point per tied pair. The Smith set is always a prefix of the Copeland ranking, so only prefixes need checking." },
@@ -642,6 +645,7 @@ function placeLabels(edges, seg, taken, hub = null) {
 }
 
 function graphSVG(candidates, t, width) {
+  const hamPos = t.hamiltonian_path ? Object.fromEntries(t.hamiltonian_path.map((c, i) => [c, i])) : null;
   const n = candidates.length, W = Math.max(300, Math.round(width));
   // On narrow screens names sit above or below their vertex instead of beside it,
   // which leaves far more width for the circle itself.
@@ -674,11 +678,13 @@ function graphSVG(candidates, t, width) {
     const x0 = anchor === "middle" ? lx - w / 2 : anchor === "start" ? lx : lx - w;
     obstacles.push({ x: p.x - r - 3, y: p.y - r - 3, w: 2 * r + 6, h: 2 * r + 6 }, { x: x0, y: ly - 14, w, h: 18 });
     const cls = c === t.condorcet_winner ? "cw" : smith.has(c) ? "smith" : "";
+    const order = hamPos ? hamPos[c] + 1 : null;
     return `<g class="node ${cls}" style="--k:${candidates.indexOf(c)}" data-c="${esc(c)}" tabindex="0" role="button" aria-pressed="false"
         aria-label="${esc(c)}: wins ${t.out_degree[c]}, loses ${t.in_degree[c]}. Show wins and losses.">
       <circle cx="${p.x}" cy="${p.y}" r="${r}"/>
       <text x="${p.x}" y="${p.y + 5}" text-anchor="middle" aria-hidden="true">${t.out_degree[c]}</text>
-      <text class="name" x="${lx}" y="${ly}" text-anchor="${anchor}" aria-hidden="true">${esc(name)}</text></g>`;
+      <text class="name" x="${lx}" y="${ly}" text-anchor="${anchor}" aria-hidden="true">${esc(name)}</text>
+      ${order ? `<g class="ham-badge" aria-hidden="true"><circle cx="${p.x + r * 0.8}" cy="${p.y - r * 0.8}" r="9"/><text x="${p.x + r * 0.8}" y="${p.y - r * 0.8 + 4}" text-anchor="middle">${order}</text></g>` : ""}</g>`;
   }).join("");
 
   const seg = (a, b, gap = 6) => {
@@ -706,7 +712,8 @@ function graphSVG(candidates, t, width) {
   t.edges.forEach((e) => {
     const s = seg(e.from, e.to), cyc = cycleEdges.has(`${e.from}→${e.to}`);
     const d = `x1="${s.x1}" y1="${s.y1}" x2="${s.x2}" y2="${s.y2}"`;
-    edges += `<g class="edge-g ${cyc ? "cycle" : ""}" data-from="${esc(e.from)}" data-to="${esc(e.to)}" style="--len:${Math.hypot(s.x2 - s.x1, s.y2 - s.y1).toFixed(1)};--k:${k++}">${cyc ? `<line class="halo" ${d}/>` : ""}<line class="edge" ${d}/></g>`;
+    const ham = hamPos && hamPos[e.to] === hamPos[e.from] + 1;
+    edges += `<g class="edge-g ${cyc ? "cycle" : ""} ${ham ? "ham" : ""}" data-from="${esc(e.from)}" data-to="${esc(e.to)}" style="--len:${Math.hypot(s.x2 - s.x1, s.y2 - s.y1).toFixed(1)};--k:${k++}">${cyc ? `<line class="halo" ${d}/>` : ""}<line class="edge" ${d}/></g>`;
   });
   t.ties.forEach(([a, b]) => {
     const s = seg(a, b, 0);
@@ -715,7 +722,7 @@ function graphSVG(candidates, t, width) {
 
   const marker = (id, color) => `<marker id="${id}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${color}"/></marker>`;
   return `<svg viewBox="0 0 ${W} ${H}" class="${all.crowded ? "crowded" : ""}" role="group" aria-label="Majority tournament graph. Select a candidate to highlight its wins and losses.">
-    <defs>${marker("arr", "var(--ink-3)")}${marker("arr-c", "var(--stamp)")}${marker("arr-w", "var(--green)")}${marker("arr-l", "var(--indigo)")}</defs>
+    <defs>${marker("arr", "var(--ink-3)")}${marker("arr-c", "var(--stamp)")}${marker("arr-w", "var(--green)")}${marker("arr-l", "var(--indigo)")}${marker("arr-h", "var(--m-copeland)")}</defs>
     <rect class="bg" width="${W}" height="${H}" fill="transparent"/>${edges}${labels}${nodes}</svg>`;
 }
 
@@ -1098,6 +1105,12 @@ async function renderResults(id, { keep = false } = {}) {
       <p>${esc(how)}</p></div>`;
   }).join("");
 
+  const cp = r.copeland;
+  const copelandCard = v ? `<div class="card method-card graph-method" style="--m:var(--m-copeland);--i:4">
+      <div class="label">Copeland (graph)</div>
+      <div class="winner">${listNames(cp.winners)}</div>
+      <p>Wins minus losses in the tournament: ${cp.ranking.map((c) => `${esc(c)} ${cp.scores[c] > 0 ? "+" : cp.scores[c] < 0 ? "−" : ""}${Math.abs(cp.scores[c])}`).join(" › ")}</p></div>` : "";
+
   const story = r.story.points.length ? `
     <ul class="story">${r.story.points.map((p, i) => `
       <li style="--m:${METHOD_COLOR[p.method] || "var(--green)"};--i:${i}">
@@ -1125,10 +1138,29 @@ async function renderResults(id, { keep = false } = {}) {
       <div class="fact"><span class="k">Smith set</span><span class="v">${t.smith_set.map(esc).join(", ")}</span></div>
       <div class="fact"><span class="k">Tied pairs</span><span class="v">${t.ties.length}</span></div>
     </div>
-    ${t.cycles.length ? `<div class="banner warn"><div><strong>Condorcet paradox</strong>${t.cycles.slice(0, 3).map((c) => c.map(esc).join(" → ")).join("<br>")}${t.cycles.length > 3 ? `<br>…and ${t.cycles.length - 3} more` : ""}</div></div>` : ""}
+    ${t.cycles.length ? `<div class="banner warn"><div><strong>Condorcet paradox</strong>${t.cycles.slice(0, 3).map((c) => c.map(esc).join(" → ")).join("<br>")}${t.cycles.length > 3 ? `<br>…and ${t.cycles.length - 3} more` : ""}<span class="cycle-break-note" id="cycle-break-note"></span></div></div>` : ""}
     <h3 class="sub-h">Hamiltonian path</h3>
     ${t.hamiltonian_path ? `<div class="path">${t.hamiltonian_path.map((c) => `<span>${esc(c)}</span>`).join('<span class="arrow" aria-label="beats">→</span>')}</div>
-      <p class="muted small note">Rédei's theorem guarantees every tournament has a path through all candidates where each one beats the next. FairVote builds it by insertion, which is the induction proof run as an algorithm.</p>`
+      <p class="muted small note">A consensus ranking read off the graph: each candidate beats the next one head-to-head. Rédei's theorem guarantees one exists in every tournament.</p>
+      <button type="button" class="btn btn-sm" id="show-path" aria-pressed="false">Show the path on the graph</button>
+      <details class="proof" id="ham-proof">
+        <summary>Why such a path always exists (proof by induction)</summary>
+        <ol class="proof-lines">
+          <li><strong>Base.</strong> One vertex on its own is a Hamiltonian path.</li>
+          <li><strong>Hypothesis.</strong> Suppose p<sub>1</sub> → ⋯ → p<sub>k</sub> visits the first k vertices; add a new vertex v.</li>
+          <li>If v → p<sub>1</sub>, put v at the front. If p<sub>k</sub> → v, put v at the end.</li>
+          <li>Otherwise p<sub>1</sub> → v and v → p<sub>k</sub>, so walking along the path there is a first i with v → p<sub>i+1</sub>; then p<sub>i</sub> → v.</li>
+          <li>Insert v between p<sub>i</sub> and p<sub>i+1</sub>: every edge on the path still points forward.</li>
+          <li>By induction all n vertices lie on one directed path, so every tournament has a Hamiltonian path. ∎</li>
+        </ol>
+        ${r.hamiltonian_steps ? `<p class="small"><strong>Run on this election</strong> (vertices added in list order):</p>
+        <ol class="trace small">${r.hamiltonian_steps.map((s) => `<li>${
+          s.case === "base" ? `Start with <strong>${esc(s.vertex)}</strong>.`
+          : s.case === "front" ? `<strong>${esc(s.vertex)}</strong> beats ${esc(s.beats)} → front.`
+          : s.case === "back" ? `${esc(s.beaten_by)} beats <strong>${esc(s.vertex)}</strong> → end.`
+          : `${esc(s.beaten_by)} beats <strong>${esc(s.vertex)}</strong>, which beats ${esc(s.beats)} → between them.`
+        } <span class="mono muted">${s.path.map(esc).join(" → ")}</span></li>`).join("")}</ol>` : ""}
+      </details>`
       : `<p class="muted small">Needs a complete tournament with no tied pairs.</p>`}`;
 
   // "Here" lines: each formula with this election's numbers plugged in.
@@ -1152,6 +1184,7 @@ async function renderResults(id, { keep = false } = {}) {
     condorcet: t.condorcet_winner ? `deg⁺(${esc(t.condorcet_winner)}) = ${nc - 1} = n − 1` : `no vertex has deg⁺ = ${nc - 1}`,
     cycle: t.cycles.length ? t.cycles[0].map(esc).join(" → ") : "none: the majority relation is transitive here",
     copeland: cop.map(([c, s]) => `${esc(c)} ${s}`).join(", "),
+    copelandDiff: r.copeland ? r.copeland.ranking.map((c) => `${esc(c)} ${t.out_degree[c]} − ${t.in_degree[c]} = ${String(r.copeland.scores[c]).replace("-", "−")}`).join(";  ") : "",
     smith: `S = { ${t.smith_set.map(esc).join(", ")} }`,
     hamiltonian: t.hamiltonian_path ? t.hamiltonian_path.map(esc).join(" → ") : "needs a tournament with no tied pairs",
   };
@@ -1177,7 +1210,7 @@ async function renderResults(id, { keep = false } = {}) {
         <h3 class="sub-h">Formulas used in this graph</h3>
         <div class="formulas two" style="--m:var(--indigo)">
           ${fx("edge", here.edge)}${fx("degree", here.degree)}${fx("handshake", here.handshake)}${fx("condorcet", here.condorcet)}
-          ${fx("cycle", here.cycle)}${fx("copeland", here.copeland)}${fx("smith", here.smith)}${fx("hamiltonian", here.hamiltonian)}
+          ${fx("cycle", here.cycle)}${fx("copelandDiff", here.copelandDiff)}${fx("copeland", here.copeland)}${fx("smith", here.smith)}${fx("hamiltonian", here.hamiltonian)}
         </div>
       </div>
     </div>
@@ -1252,7 +1285,7 @@ async function renderResults(id, { keep = false } = {}) {
     ${live.id === id ? livePanelHTML() : ""}
     ${banner}
 
-    ${step("winners", ++n, "Who won under each method?", `<div class="grid grid-4">${methodCards}</div>`, { tags: [
+    ${step("winners", ++n, "Who won under each method?", `<div class="grid grid-5">${methodCards}${copelandCard}</div>`, { tags: [
       [2, "Four different rules for counting the same multiset of rankings: first-place tallies, weighted position sums, repeated recounts and pairwise comparisons."]] })}
 
     ${v ? `
@@ -1285,6 +1318,12 @@ async function renderResults(id, { keep = false } = {}) {
   reveal(app, keep);
   loadFragility(id, r);
   if (v) bindGraph(document.getElementById("graph-box"), C, t);
+  const pathBtn = document.getElementById("show-path");
+  if (pathBtn) pathBtn.onclick = () => {
+    const on = document.querySelector("#graph-box svg").classList.toggle("show-path");
+    pathBtn.setAttribute("aria-pressed", String(on));
+    pathBtn.textContent = on ? "Hide the path" : "Show the path on the graph";
+  };
   bindIRV(id, r);
   document.getElementById("refresh").onclick = () => renderResults(id, { keep: true });
   document.getElementById("live-btn").onclick = () => {

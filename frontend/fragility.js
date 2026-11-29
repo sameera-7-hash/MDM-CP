@@ -106,6 +106,8 @@ async function loadFragility(id, r) {
       <p class="muted small note">Current winners: ${METHODS.map((m) => `${m.name} ${r.summary[m.key].map(esc).join(" and ") || "none"}`).join(" · ")}. A Condorcet winner can never be spoiled: removing another candidate leaves every head-to-head count unchanged.</p>
     </div>` : ""}`;
 
+  const note = document.getElementById("cycle-break-note");
+  if (note && cyc) note.textContent = ` Breaking it needs ${cyc.margin} changed ballot${cyc.margin === 1 ? "" : "s"}: tie or reverse its weakest edge, ${cyc.edge[0]} → ${cyc.edge[1]} (${cyc.votes[0]}–${cyc.votes[1]}).`;
   bindSimulator(id, r, rob);
 }
 
