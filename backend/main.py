@@ -17,7 +17,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from . import devices, storage
+from . import audit, devices, storage
 from .demos import DEMOS
 from .graphs import copeland, insertion_trace
 from .counting import insights
@@ -191,7 +191,8 @@ def cast_ballot(eid: str, body: BallotIn):
         e = storage.add_ballots(eid, [body.ranking], voter_id=body.voter_id or None)
     except ValueError as err:
         raise HTTPException(409, str(err))
-    return {"ballot_count": len(e["ballots"])}
+    seq = len(e["ballots"])
+    return {"ballot_count": seq, "sequence": seq, "receipt": audit.receipt(seq)}
 
 
 @app.post("/api/elections/{eid}/ballots/bulk", status_code=201)
@@ -344,6 +345,41 @@ def analyze_profile(body: AnalyzeIn):
     r = analyze(body.candidates, rankings)
     return {"summary": r["summary"], "headline": explain(body.candidates, rankings, r)["headline"],
             "ballot_count": len(rankings)}
+
+
+# ---------------------------------------------------------------------------
+# Receipts and audit log (teaching demonstration of modular arithmetic)
+# ---------------------------------------------------------------------------
+
+def _log(e: dict) -> tuple[list[dict], bool]:
+    """The stored log, or for elections created before logging existed, one reconstructed entry."""
+    if "log" in e:
+        return e["log"], False
+    if not e["ballots"]:
+        return [], True
+    entry = audit.new_entry([], "ballots", e["created_at"], 1, len(e["ballots"]), e["ballots"])
+    return [entry], True
+
+
+@app.get("/api/elections/{eid}/audit")
+def election_audit(eid: str):
+    e = _get_or_404(eid)
+    log, reconstructed = _log(e)
+    v = len(e["ballots"])
+    return {"p": audit.P, "g": audit.G, "p_minus_1_factors": audit.prime_factors(audit.P - 1),
+            "primitive_root_checks": [{"q": q, "power": (audit.P - 1) // q, "value": pow(audit.G, (audit.P - 1) // q, audit.P)}
+                                      for q in audit.prime_factors(audit.P - 1)],
+            "ballots": v, "latest_receipt": audit.receipt(v) if v else None,
+            "fermat": audit.fermat_example(v or 1),
+            "log": log, "reconstructed": reconstructed, "verification": audit.verify_log(log, e["ballots"])}
+
+
+@app.get("/api/elections/{eid}/receipt/{code}")
+def check_receipt(eid: str, code: int):
+    """Is the ballot with this receipt in the tally? (Receipts are public: g^k mod p.)"""
+    e = _get_or_404(eid)
+    seqs = audit.sequences_for(code, len(e["ballots"]))
+    return {"found": bool(seqs), "matches": [{"sequence": k, "ranking": e["ballots"][k - 1]} for k in seqs]}
 
 
 # The frontend is served from the same server, so one command runs everything.

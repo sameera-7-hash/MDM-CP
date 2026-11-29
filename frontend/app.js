@@ -438,6 +438,9 @@ async function renderVote(id) {
           <h2 class="stamped-h">Thank you, your vote is in.</h2>
           <p class="muted small">Your ranking</p>
           <ol class="final-ranking">${order.map((c) => `<li>${esc(c)}</li>`).join("")}</ol>
+          <p class="receipt-line">Your receipt: <strong class="mono" id="my-receipt">${r.receipt}</strong>
+            <button type="button" class="btn btn-sm btn-ghost" id="copy-receipt">Copy</button></p>
+          <p class="muted small">Ballot #${r.sequence}. Check it under <em>Receipts and audit log</em> on the results page. (A teaching demo: receipts are g<sup>k</sup> mod p, so they are not secret.)</p>
           <p class="muted small">${r.ballot_count} ballot${r.ballot_count === 1 ? "" : "s"} in total.</p>
           <div class="actions" style="justify-content:center">
             <button class="btn" id="again">Next voter</button>
@@ -447,6 +450,10 @@ async function renderVote(id) {
       document.getElementById("cast-count").textContent = `${r.ballot_count} ballot${r.ballot_count === 1 ? "" : "s"} cast so far`;
       document.getElementById("stamp").focus();
       document.getElementById("again").onclick = () => renderVote(id);
+      document.getElementById("copy-receipt").onclick = async () => {
+        try { await navigator.clipboard.writeText(String(r.receipt)); toast("Receipt copied"); }
+        catch { toast("Couldn't copy. Write the number down instead.", true); }
+      };
     } catch (err) {
       document.getElementById("vote-error").textContent = err.message;
       submit.disabled = false;
@@ -1345,10 +1352,16 @@ async function renderResults(id, { keep = false } = {}) {
       { sub: "Each invariant below is a theorem about any valid set of ballots. If the tally code had a bug, at least one would fail.", tags: [
         [1, "Invariants that hold for every valid input, such as Σ out-degree = Σ in-degree = |E|, are re-checked on every page load: a run-time proof that the tally is correct."]] })}
 
+    ${v ? step("audit", ++n, "Receipts and audit log", auditHTML(), {
+      sub: "Every ballot gets a receipt computed with modular arithmetic, and every change to the ballot box is written to a hash-chained log.",
+      tags: [[5, "Receipts are powers of a primitive root mod a prime; Fermat's little theorem reduces huge exponents mod p − 1."],
+             [3, "Only p − 1 different receipts exist, so the pigeonhole principle forces a repeat after p − 1 ballots."]] }) : ""}
+
     ${admin}`;
 
   reveal(app, keep);
   loadFragility(id, r);
+  loadAudit(id);
   if (v) bindGraph(document.getElementById("graph-box"), C, t);
   const pathBtn = document.getElementById("show-path");
   if (pathBtn) pathBtn.onclick = () => {

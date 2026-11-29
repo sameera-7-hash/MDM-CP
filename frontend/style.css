@@ -715,3 +715,15 @@ body {
 .cycle-break-note { display: block; margin-top: 6px; font-size: .9rem; }
 .tag[data-unit="3"], .unit-chip[data-unit="3"] { --u: var(--m-copeland); }
 .tag[data-unit="5"], .unit-chip[data-unit="5"] { --u: var(--stamp); }
+
+/* Receipts and audit log */
+.teaching { margin-top: 0; }
+.audit-grid { margin-top: 16px; }
+.receipt-result { margin-top: 10px; min-height: 1.5em; font-weight: 500; }
+.ok-text { color: var(--green); }
+.bad-text { color: var(--stamp); }
+.ok-text .tick, .bad-text .tick { display: inline-grid; vertical-align: -5px; margin-right: 6px; }
+.log-table td, .log-table th, .sm-table td, .sm-table th { padding: 6px 8px; }
+.receipt-line { font-size: 1.05rem; margin: 6px 0 2px; }
+.receipt-line strong { font-size: 1.4rem; color: var(--stamp); margin: 0 4px; }
+#receipt-form input { max-width: 200px; }
