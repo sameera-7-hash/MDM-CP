@@ -69,11 +69,14 @@ async function route() {
     a.classList.toggle("active", here);
     if (here) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
-  const m = hash.match(/^\/e\/([\w-]+)\/(vote|results|report)$/);
+  const m = hash.match(/^\/e\/([\w-]+)\/(vote|results|report|story|speaker)$/);
+  if (!(m && (m[2] === "story" || m[2] === "speaker"))) storyCleanup?.();
   if (!(m && m[2] === "results" && m[1] === live.id)) stopLive();
   try {
     if (m && m[2] === "vote") await renderVote(m[1]);
     else if (m && m[2] === "report") await renderReport(m[1]);
+    else if (m && m[2] === "story") await renderStory(m[1]);
+    else if (m && m[2] === "speaker") renderSpeaker(m[1]);
     else if (m) await renderResults(m[1]);
     else if (hash === "/about") renderAbout();
     else if (hash === "/check") await renderCheck();
@@ -82,6 +85,7 @@ async function route() {
     app.innerHTML = `<div class="card empty"><h2>Couldn't load this page</h2><p>${esc(err.message)}</p><a class="btn" href="#/">Back to elections</a></div>`;
   }
   window.scrollTo(0, 0);
+  updateSyllabusDock();
   // Name the page and move focus to it, so screen readers announce the new view.
   const h1 = app.querySelector("h1, h2");
   document.title = h1 ? `${h1.textContent.trim()} · FairVote` : "FairVote";
@@ -1316,6 +1320,7 @@ async function renderResults(id, { keep = false } = {}) {
       ${e.description ? `<p class="muted">${esc(e.description)}</p>` : ""}</div>
       <div class="row toolbar">
         <button type="button" class="btn live-btn" id="live-btn" aria-pressed="${live.id === id}"><span class="dot" aria-hidden="true"></span>Live voting</button>
+        ${v ? `<a class="btn" href="#/e/${id}/story">Story mode</a>` : ""}
         <a class="btn" href="#/e/${id}/vote">Cast a ballot</a>
         <button type="button" class="btn btn-ghost" id="refresh">Refresh</button>
       </div>

@@ -4,11 +4,11 @@
 
 MM0705 Discrete Mathematics course project · Domain: discrete mathematics applied to e-governance · SDG 16 (target 16.7)
 
-Voters rank every candidate. FairVote counts the same ballots four ways (plurality, Borda, instant runoff, Condorcet), explains in plain English why the winners differ, draws the majority tournament graph, detects Condorcet cycles, and re-checks its own arithmetic with proven invariants.
+Voters rank every candidate. FairVote counts the same ballots four ways (plurality, Borda, instant runoff, Condorcet) plus a graph-based Copeland ranking, explains in plain English why the winners differ, measures how many ballots would have to change to alter each result, draws the majority tournament graph, and re-checks its own arithmetic with proven invariants. Real-world scenarios (club elections, hackathon judging, hiring, a cafeteria menu, a grant decision) show the maths deciding everyday problems.
 
 ## Run it
 
-Requires Python 3.10 or newer.
+Requires Python 3.10 or newer. No internet is needed once the dependencies are installed: fonts and the QR library are served by the app itself.
 
 ```bash
 cd fairvote
@@ -16,108 +16,128 @@ python -m venv .venv
 # Windows (PowerShell):  .venv\Scripts\Activate.ps1
 # macOS/Linux:           source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn backend.main:app --reload
+uvicorn backend.main:app --host 0.0.0.0 --port 8000
 ```
 
 Open http://localhost:8000. The API docs are at http://localhost:8000/docs. One command runs everything: the FastAPI server also serves the frontend.
 
-If PowerShell refuses to run `Activate.ps1`, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or skip activation and use `.venv\Scripts\python.exe -m uvicorn backend.main:app --reload`.
+If PowerShell refuses to run `Activate.ps1`, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or skip activation and use `.venv\Scripts\python.exe -m uvicorn backend.main:app --host 0.0.0.0 --port 8000`.
 
-Run the tests with `python -m pytest`.
+Run the tests with `python -m pytest` (864 tests, about 15 seconds).
 
-### Letting phones vote (live demo)
+### Before the viva: the pre-viva check
 
-A phone cannot open `localhost`, because on the phone that means the phone. Start the server on all network interfaces instead:
+Open **Pre-viva check** (link on the home page, or `#/check`). It shows this laptop's LAN address and a QR code, confirms the fonts and QR library are served locally, and counts the phones that have reached the server. Scan it with your own phone first.
 
-```bash
-uvicorn backend.main:app --host 0.0.0.0 --port 8000
-```
-
-- When Windows asks, allow Python through the firewall on **private** networks.
-- The laptop and the phones must be on the same Wi-Fi. Campus Wi-Fi often blocks devices from reaching each other; if phones can't load the page, turn on your phone's hotspot and connect the laptop and evaluators to it.
-- Turn on **Live voting** on a results page. The QR code uses this computer's LAN address (from `GET /api/network`), and the panel warns you if the server isn't reachable from other devices.
-- The fonts and the QR library load from the internet (Google Fonts, cdnjs). Without internet the page still works with fallback fonts, and the live panel shows the link as text instead of a QR code.
+- `--host 0.0.0.0` lets phones reach the server; `localhost` alone does not.
+- If no phone connects within a minute, the page explains the fixes: allow Python through **Windows Firewall** on *Private* networks and set the Wi-Fi to *Private*; or, if campus Wi-Fi isolates devices, use your phone's hotspot.
+- With the projector set to **Extend** (Windows + P), open the speaker window on the laptop screen so notes stay off the projector.
 
 ## Features
 
-**Results page as a story.** The sections read top to bottom: who won, why the methods disagree, how each method counted, the head-to-head graph, the counting, and the proofs. Each section is numbered.
+**Results page as a story**, eight numbered steps: who won, why they disagree, how each method counted, the tournament graph, how fragile the result is, counting, proofs, and receipts.
 
-- **"Why do the methods disagree?"** is generated from the actual ballots by `backend/story.py`, for example: *"Kabir has the most first choices (6 of 17) but loses every head-to-head contest."* Every number in it comes from the analysis below it.
-- **Interactive tournament graph.** Hover, tap or Tab to a candidate to highlight its out-edges (wins, green) and in-edges (losses, blue) and show its out-degree and in-degree. Directed cycles keep a red halo throughout. Edge labels are placed so they never overlap. In crowded graphs (7–8 candidates, or a phone), only the selected candidate's margins are shown.
-- **Step-through instant runoff.** Previous/Next (or ← →) walk the rounds. The eliminated candidate's bar shrinks while transferred ballots grow as striped segments, with a one-line explanation of each round. The full table is still available underneath.
-- **Live voting mode.** A toggle refreshes results every 3 seconds, only redrawing when a new ballot arrives. Your scroll position, open panels, runoff round and graph selection are kept. A large QR code (with a full-screen view) points phones at the ballot.
-- **Presentation mode.** The **Present** button, or the **P** key, enlarges text and charts for a projector and hides bulk entry and admin panels. It stays on after a reload.
-- **Syllabus tags.** Each section carries a tag such as *Unit 6: Graph theory*. Hover, focus or tap it for a one-line explanation of the concept used.
-- **Ballot.** Drag with a mouse, or with a finger on the ⋮⋮ handle (a swipe elsewhere on the row still scrolls the page). The ↑/↓ buttons and Alt + ↑/↓ also work. Moves animate and are announced to screen readers. Casting shows a stamped confirmation with your ranking.
-- **A formula beside every result.** Each chart, table and graph shows the formula that produced it, a one-line explanation, and a *Here* line with this election's numbers plugged in (for example *m = ⌊17 / 2⌋ + 1 = 9*). The **How it works** page has the full formula sheet, grouped by syllabus unit.
-- **Animations.** Sections fade in as you scroll, bars grow, graph edges draw themselves, vertices pop in, counts tick up and proof checks tick in one by one. They never replay during live refreshes and switch off when the device asks for reduced motion.
-- **Light and dark themes.** These follow the device setting until you pick one with the moon/sun button.
-- **Accessibility.** Keyboard access everywhere, a visible focus ring, a skip link, labelled controls, and WCAG AA colour contrast. axe-core reports no violations on any page in either theme.
+- **Why the methods disagree** is written from the actual ballots by `backend/story.py`, e.g. *"Kabir has the most first choices (6 of 17) but loses every head-to-head contest."*
+- **Copeland (graph) card**: out-degree minus in-degree in the majority tournament, a fifth method next to the four counting rules.
+- **Interactive tournament graph**: hover, tap or Tab to a candidate to see its wins, losses and degrees; cycles keep a red halo; edge labels never overlap. **Show the path** highlights a Hamiltonian path (a consensus ranking) with the six-line induction proof and its run on this election.
+- **Step-through instant runoff** with animated ballot transfers.
+- **How fragile is this result?** The fewest ballots that must change before each winner changes. Plurality, Borda and Condorcet are exact formulas with proofs; instant runoff is an exhaustive search, shown as labelled bounds if the search budget runs out. A **what-if simulator** replays the cheapest change one ballot at a time (or lets you move ballots by hand) while all four winners update live. A **spoiler table** removes each candidate in turn and flags when a non-winner's removal changes the winner. The cost of breaking a Condorcet cycle is shown next to the cycle.
+- **Counting insights**: pigeonhole bounds against the actual ballots, inclusion–exclusion, and derangements, each a formula card with this election's numbers.
+- **A formula beside every result**, each with a one-line explanation and a *Here* line with the numbers plugged in. The **How it works** page has the full formula sheet by syllabus unit.
+- **Receipts and audit log** (teaching demonstration, not production cryptography): ballot k gets receipt g^k mod p; Fermat's little theorem reduces huge exponents mod p − 1, with a square-and-multiply worked example; voters can paste a receipt to confirm their ballot is counted; a SHA-256 hash-chained, append-only log records every change to the ballot box.
+- **Real-world scenarios** on the home page, each with the everyday problem it models.
+- **Import and export**: upload ballots as CSV (`count,1st,2nd,…`); download ballots CSV, results CSV, results JSON, or a one-page printable report (print or save as PDF).
+- **Live voting** (results refresh every 3 seconds, QR code), **presentation mode** (P), **story mode** (six slides, arrow keys, N for notes, speaker window), and a **syllabus coverage** panel showing which units the sections on screen use.
+- Light and dark themes, keyboard access everywhere, WCAG AA contrast, reduced-motion support; axe-core reports 0 violations.
 
-## Demo script for the viva
+### What the receipts are not
 
-Before the viva: start the server with `--host 0.0.0.0`, open the home page on the projector laptop, press **P** for presentation mode, and pick light or dark to suit the room.
+Receipts use a small public prime (p = 10007) and generator (g = 5), so anyone can compute every receipt. They show that a ballot was counted; they do not keep ballots secret and must not be used for a real election.
 
-1. **Student council president** (load the demo). Read step 1 aloud: four methods, four winners from the same 17 ballots.
-   - Step 2 explains each one. Point at *"Kabir has the most first choices but loses every head-to-head contest."*
-   - Step 3: press **Next round** twice. Meera's 2 ballots move to Kabir, then Diya's 4 move to Aarav, who wins 9–8. Diya is the Condorcet winner, yet Diya is eliminated in round 2.
-   - Step 4: tap **Kabir** in the graph: out-degree 0, in-degree 3, so Kabir is the Condorcet loser. Tap **Diya**: out-degree 3 = n − 1, so Diya is the Condorcet winner.
-2. **Hostel breakfast menu.** The red cycle Poha → Upma → Idli → Poha is a directed 3-cycle, so there is no Condorcet winner. Tap Poha: it beats one candidate and loses to one, and the cycle stays highlighted. Show the Hamiltonian path (Rédei's theorem) under the graph.
-3. **Tech fest theme.** All four methods agree, which shows the disagreement isn't a bug.
-4. **Live round.** Create a new election (or reuse one) and open its results. Turn on **Live voting**, then press **Show QR full screen**. Evaluators scan and rank on their phones. Close the QR and the results update every 3 seconds as ballots arrive.
-5. **Proofs.** Scroll to step 6. Every invariant is re-checked on each page load, for example *Σ out-degree = Σ in-degree = |E|* (handshake lemma for digraphs).
+## Viva script (about 8 minutes)
 
-## Where the syllabus shows up
+Before starting: run the pre-viva check, press **P** for presentation mode.
 
-| Unit | Topic | In the code | On the results page |
-| --- | --- | --- | --- |
-| 1 | Proving correctness of programs | `verify()` in `voting.py`: invariants re-checked on every results page | Step 6 "Proof of correct counting" (tag *Unit 1: Proof of correctness*) |
-| 2 | Permutations, balls and bins, C(n, 2), double counting | `combinatorics()` and the double-counting check | Step 5 "Counting the possibilities" (tag *Unit 2: Counting*) |
-| 2 | Counting rules as sums | `plurality()`, `borda()`, `instant_runoff()` | Steps 1 and 3; Borda total v·n(n−1)/2 |
-| 6 | Adjacency matrix, directed graphs, degree, cycles | `pairwise_matrix()`, `tournament()`, `find_cycles()` | Step 4 graph and matrix (tag *Unit 6: Graph theory*); degrees shown on hover/tap |
-| 6 | In-degree / out-degree as an explanation | `story.py` reads the tournament degrees | Step 2: "loses every head-to-head contest" = in-degree n − 1 |
-| 6 | Hamiltonian paths | `hamiltonian_path()`: Rédei's theorem, constructive induction proof | Step 4, under the graph |
+1. **The problem (1 min).** Home page → **Real-world scenarios** → load *Student project fund (classic paradox)* → **Story mode**. Slides 1–2: 19 students, 4 proposals, 4! = 24 possible rankings, only 4 used.
+2. **Four winners (1 min).** Slide 3: Sports (plurality), Library (Borda), Shuttle (instant runoff), Solar (Condorcet and Copeland). Slide 4: why, one sentence per method.
+3. **Fragility (1.5 min).** Slide 5, then Esc to the results page, step 5: every winner here can be overturned by changing one ballot. Press **Try it** on plurality, then **Move 1 ballot**: the plurality chip flips. Point at the spoiler table: removing Solar (who wins nothing under plurality) changes the plurality winner.
+4. **The graph (1.5 min).** Step 4: tap Solar (out-degree 3 = n − 1, the Condorcet winner) and Sports (in-degree 3, the Condorcet loser). **Show the path**: a Hamiltonian path exists in every tournament; read the induction proof.
+5. **A paradox (1 min).** Load *Robotics club president*: Sana wins everything, yet Ananya → Rohit → Vikram → Ananya is a cycle, and the banner says one changed ballot breaks it.
+6. **Live round and receipts (1.5 min).** Turn on **Live voting**, show the QR full screen; evaluators vote and see their receipt. Paste one receipt into **Check a receipt** (step 8) and explain g^k mod p, the primitive-root test, and Fermat reduction.
+7. **Proof of correct counting (0.5 min).** Slide 6 or step 7: nine invariants such as Σ out-degree = Σ in-degree = |E|, re-checked on every load; the counting cards (pigeonhole: ⌈V/n⌉ ≤ the most first choices).
+
+## Syllabus map: features, units, tests
+
+| Feature | Unit | Maths | Code | Tests |
+| --- | --- | --- | --- | --- |
+| Four counting methods, Borda total | 2 | sums, v·n(n−1)/2 | `voting.py` | `test_voting.py` |
+| Proof of correct counting | 1 | invariants, double counting, handshake lemma | `voting.verify()` | `test_voting.py` |
+| Why the methods disagree | 6 | in/out-degree, top-two counts | `story.py` | `test_story.py` |
+| Tournament graph, cycles, Smith set | 6 | adjacency matrix, directed cycles | `voting.py` | `test_voting.py` |
+| Copeland (graph) ranking | 6 | deg⁺ − deg⁻ = 2·Cop − (n − 1) | `graphs.copeland` | `test_graphs.py` |
+| Hamiltonian consensus path + proof | 6, 1 | Rédei's theorem, induction | `graphs.insertion_trace` | `test_graphs.py` |
+| Margins of victory | 1, 2 | lower-bound proofs + witnesses; search space C(n!+k−1, k) | `robustness.py` | `test_robustness.py` (brute force) |
+| Cycle breaking | 6, 1 | min over edges of ⌈(d[a][b] − d[b][a])/2⌉ | `robustness.cycle_break` | `test_robustness.py` |
+| Spoilers (IIA by example) | 6 | a Condorcet winner can never be spoiled | `robustness.spoilers` | `test_robustness.py` |
+| Pigeonhole bounds | 3 | n! + 1 ⇒ repeat; ⌈V/n⌉, ⌈V/n!⌉ | `counting.py` | `test_counting.py` |
+| Inclusion–exclusion | 3 | n! − 2(n−1)! + (n−2)! | `counting.py` | `test_counting.py` (enumeration) |
+| Derangements | 3 | D_n = n! Σ (−1)^k / k! | `counting.py` | `test_counting.py` (enumeration) |
+| Counting the possibilities | 2 | n!, C(n!+v−1, v), C(n,2), 2^C(n,2) | `voting.combinatorics` | `test_voting.py` |
+| Ballot receipts, Fermat reduction | 5 | g^k mod p, primitive roots, FLT | `audit.py` | `test_audit.py` |
+| Receipt period | 3 | pigeonhole: p − 1 receipts | `audit.py` | `test_audit.py` |
+| Hash-chained audit log | 1 | tamper evidence (each hash covers the previous) | `audit.py`, `storage.py` | `test_audit.py` |
+| Scenarios, CSV import/export | – | hand-checked winners | `scenarios.py`, `exports.py` | `test_scenarios.py` |
+| Offline assets, phones connected | – | – | `devices.py`, `frontend/vendor/` | `test_offline.py` |
 
 ## Project layout
 
 ```
 fairvote/
 ├── backend/
-│   ├── voting.py     # all the discrete math (pure functions, no web code)
-│   ├── story.py      # plain-English "why the methods disagree", built from voting.py's output
-│   ├── main.py       # FastAPI routes; also serves the frontend
-│   ├── storage.py    # JSON-file storage, hashed voter IDs
-│   └── demos.py      # ready-made elections for the viva
+│   ├── voting.py      # the core discrete maths (unchanged pure functions)
+│   ├── story.py       # plain-English "why the methods disagree"
+│   ├── graphs.py      # Copeland (out - in), Hamiltonian path insertion trace
+│   ├── robustness.py  # margins of victory, cycle breaking, spoilers
+│   ├── counting.py    # pigeonhole, inclusion-exclusion, derangements
+│   ├── audit.py       # receipts g^k mod p, Fermat, hash-chained log
+│   ├── scenarios.py   # real-world scenarios
+│   ├── exports.py     # CSV import/export
+│   ├── devices.py     # phones-connected counter for the pre-viva check
+│   ├── main.py        # FastAPI routes; also serves the frontend
+│   ├── storage.py     # JSON-file storage, hashed voter IDs, audit log
+│   └── demos.py       # the original three demos
 ├── frontend/
-│   ├── index.html
-│   ├── style.css
-│   └── app.js        # plain JavaScript, no build step
-├── tests/            # unit tests for the math, the story, and the API
+│   ├── index.html, style.css, app.js
+│   ├── check.js, report.js, fragility.js, audit.js, story-mode.js
+│   └── vendor/        # self-hosted fonts (OFL) and QR library (MIT)
+├── tests/
 ├── requirements.txt
 ├── requirements-dev.txt  # adds Playwright, used only for screenshots during development
-└── data/             # created automatically; holds elections.json
+└── data/              # created automatically; holds elections.json
 ```
 
 ## API
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/health` | Health check |
-| GET | `/api/network` | This computer's LAN addresses and port, for the voting QR code |
-| GET | `/api/elections` | List elections |
-| POST | `/api/elections` | Create `{title, candidates[]}` |
+| GET | `/api/health`, `/api/network`, `/api/devices` | Health, LAN address, phones connected |
+| GET / POST | `/api/elections` | List or create `{title, candidates[]}` |
 | GET / DELETE | `/api/elections/{id}` | Fetch or delete |
-| POST | `/api/elections/{id}/ballots` | Cast `{ranking[], voter_id?}` |
-| POST | `/api/elections/{id}/ballots/bulk` | Add `{ballots: [{ranking[], count}]}` |
-| DELETE | `/api/elections/{id}/ballots` | Clear ballots |
-| GET | `/api/elections/{id}/results` | Full analysis, plus a `story` with `headline` and `points` |
-| GET / POST | `/api/demos`, `/api/demos/{key}` | List or load demos |
+| POST | `/api/elections/{id}/ballots` | Cast `{ranking[], voter_id?}`; returns `sequence` and `receipt` |
+| POST | `/api/elections/{id}/ballots/bulk`, `/ballots/csv` | Add many ballots (JSON or CSV) |
+| DELETE | `/api/elections/{id}/ballots` | Clear ballots (logged) |
+| GET | `/api/elections/{id}/results` | Full analysis, `story`, `copeland`, `hamiltonian_steps`, `counting_insights` |
+| GET | `/api/elections/{id}/robustness`, `/spoilers`, `/profile` | Margins, spoilers, anonymous ballot profile |
+| POST | `/api/analyze` | Winners for a hypothetical profile (what-if simulator) |
+| GET | `/api/elections/{id}/audit`, `/receipt/{code}` | Audit log and receipt check |
+| GET | `/api/elections/{id}/export/ballots.csv`, `results.csv`, `results.json` | Downloads |
+| GET / POST | `/api/scenarios`, `/api/scenarios/{id}/load` | Real-world scenarios |
+| GET / POST | `/api/demos`, `/api/demos/{key}` | Original demos |
 
 ## Ideas for later upgrades
 
 - Partial rankings (voters rank only their top few)
-- More methods: Copeland, Schulze, ranked pairs
-- Ramsey/pigeonhole angle: minimum voters guaranteeing a repeated ranking (n! + 1)
+- More methods: Schulze, ranked pairs
+- An exact instant-runoff margin for larger elections (integer programming)
 - Admin login and closing an election
 - SQLite instead of the JSON file
-- Export results as PDF or CSV

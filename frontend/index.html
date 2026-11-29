@@ -50,11 +50,20 @@
     <span>FairVote · MM0705 Discrete Mathematics course project · SDG 16.7</span>
   </footer>
 
+  <aside class="syllabus-dock" id="syllabus-dock" hidden aria-label="Syllabus coverage">
+    <div class="dock-panel" id="dock-panel" hidden>
+      <p class="small muted">Sections on this page and the MM0705 units they use. Highlighted: on screen now.</p>
+      <ul id="dock-list"></ul>
+    </div>
+    <button type="button" class="btn btn-sm dock-toggle" id="dock-toggle" aria-expanded="false" aria-controls="dock-panel">Syllabus · <span id="dock-summary"></span></button>
+  </aside>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="app.js"></script>
   <script src="check.js"></script>
   <script src="report.js"></script>
   <script src="fragility.js"></script>
   <script src="audit.js"></script>
+  <script src="story-mode.js"></script>
 </body>
 </html>
