@@ -6,15 +6,19 @@ then open http://localhost:8000
 """
 from __future__ import annotations
 
+import json
+import re
 import socket
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
 from . import devices, storage
 from .demos import DEMOS
+from .exports import ballots_csv, parse_ballot_csv, results_csv
+from .scenarios import SCENARIOS, expand
 from .story import explain
 from .voting import analyze, validate_ballot
 
@@ -75,6 +79,10 @@ class BulkItem(BaseModel):
 
 class BulkIn(BaseModel):
     ballots: list[BulkItem] = Field(min_length=1)
+
+
+class CsvIn(BaseModel):
+    csv: str = Field(min_length=1, max_length=200_000)
 
 
 # ---------------------------------------------------------------------------
@@ -215,6 +223,65 @@ def load_demo(key: str):
     e = storage.create_election(demo["title"], demo["candidates"], demo["description"])
     rankings = [r for r, count in demo["profile"] for _ in range(count)]
     return _public(storage.add_ballots(e["id"], rankings))
+
+
+# ---------------------------------------------------------------------------
+# Real-world scenarios, CSV import and exports
+# ---------------------------------------------------------------------------
+
+@app.get("/api/scenarios")
+def list_scenarios():
+    return [{"id": k, "title": s["title"], "models": s["models"], "lesson": s["lesson"],
+             "candidates": s["candidates"], "voters": sum(c for _, c in s["profile"])}
+            for k, s in SCENARIOS.items()]
+
+
+@app.post("/api/scenarios/{key}/load", status_code=201)
+def load_scenario(key: str):
+    sc = SCENARIOS.get(key)
+    if sc is None:
+        raise HTTPException(404, "Scenario not found.")
+    e = storage.create_election(sc["title"], sc["candidates"], sc["models"])
+    return _public(storage.add_ballots(e["id"], expand(sc["profile"])))
+
+
+@app.post("/api/elections/{eid}/ballots/csv", status_code=201)
+def import_csv(eid: str, body: CsvIn):
+    e = _get_or_404(eid)
+    try:
+        rows = parse_ballot_csv(body.csv, e["candidates"])
+    except ValueError as err:
+        raise HTTPException(422, str(err))
+    if sum(c for _, c in rows) > MAX_BULK_BALLOTS:
+        raise HTTPException(422, f"At most {MAX_BULK_BALLOTS} ballots per upload.")
+    e = storage.add_ballots(eid, [r for r, c in rows for _ in range(c)])
+    return {"ballot_count": len(e["ballots"]), "rows": len(rows)}
+
+
+def _download(content: str, title: str, suffix: str, media: str) -> Response:
+    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") or "election"
+    return Response(content, media_type=media,
+                    headers={"Content-Disposition": f'attachment; filename="fairvote-{slug}-{suffix}"'})
+
+
+@app.get("/api/elections/{eid}/export/ballots.csv")
+def export_ballots(eid: str):
+    e = _get_or_404(eid)
+    return _download(ballots_csv(e["candidates"], e["ballots"]), e["title"], "ballots.csv", "text/csv")
+
+
+@app.get("/api/elections/{eid}/export/results.csv")
+def export_results_csv(eid: str):
+    e = _get_or_404(eid)
+    return _download(results_csv(e["candidates"], analyze(e["candidates"], e["ballots"])),
+                     e["title"], "results.csv", "text/csv")
+
+
+@app.get("/api/elections/{eid}/export/results.json")
+def export_results_json(eid: str):
+    e = _get_or_404(eid)
+    return _download(json.dumps(results(eid), indent=2, ensure_ascii=False), e["title"],
+                     "results.json", "application/json")
 
 
 # The frontend is served from the same server, so one command runs everything.

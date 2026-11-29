@@ -69,10 +69,11 @@ async function route() {
     a.classList.toggle("active", here);
     if (here) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
-  const m = hash.match(/^\/e\/([\w-]+)\/(vote|results)$/);
+  const m = hash.match(/^\/e\/([\w-]+)\/(vote|results|report)$/);
   if (!(m && m[2] === "results" && m[1] === live.id)) stopLive();
   try {
     if (m && m[2] === "vote") await renderVote(m[1]);
+    else if (m && m[2] === "report") await renderReport(m[1]);
     else if (m) await renderResults(m[1]);
     else if (hash === "/about") renderAbout();
     else if (hash === "/check") await renderCheck();
@@ -168,7 +169,7 @@ syncPresent();
 // ---------------------------------------------------------------------------
 
 async function renderHome() {
-  const [elections, demos] = await Promise.all([api("/elections"), api("/demos")]);
+  const [elections, demos, scenarios] = await Promise.all([api("/elections"), api("/demos"), api("/scenarios")]);
 
   app.innerHTML = `
     <section class="hero">
@@ -205,6 +206,22 @@ async function renderHome() {
         </div>
       </div>
     </div>
+
+    <section class="section" aria-labelledby="scen-h">
+      <div class="section-head"><h2 id="scen-h">Real-world scenarios</h2><span class="muted small">Ready-made elections that model everyday decisions</span></div>
+      <div class="scenario-grid">
+        ${scenarios.map((s, i) => `
+          <article class="card scenario" style="--i:${i}">
+            <h3>${esc(s.title)}</h3>
+            <p class="scenario-models"><span>Models</span>${esc(s.models)}</p>
+            <p class="muted small">${esc(s.lesson)}</p>
+            <div class="scenario-foot">
+              <span class="muted small">${s.voters} voters · ${s.candidates.length} options</span>
+              <button class="btn btn-sm btn-primary" data-scenario="${esc(s.id)}" aria-label="Load ${esc(s.title)}">Load →</button>
+            </div>
+          </article>`).join("")}
+      </div>
+    </section>
 
     <section class="section">
       <div class="section-head"><h2>Your elections</h2><span class="muted small">${elections.length} total</span></div>
@@ -261,6 +278,10 @@ async function renderHome() {
     }
   };
 
+  app.querySelectorAll("[data-scenario]").forEach((btn) => (btn.onclick = async () => {
+    const e = await api(`/scenarios/${btn.dataset.scenario}/load`, { method: "POST" });
+    location.hash = `#/e/${e.id}/results`;
+  }));
   app.querySelectorAll("[data-demo]").forEach((btn) => (btn.onclick = async () => {
     const e = await api(`/demos/${btn.dataset.demo}`, { method: "POST" });
     location.hash = `#/e/${e.id}/results`;
@@ -1194,6 +1215,10 @@ async function renderResults(id, { keep = false } = {}) {
         <textarea id="bulk" placeholder="${C.map(esc).join(" > ")}"></textarea>
         <div class="error" id="bulk-error" role="alert"></div>
         <div class="actions"><button class="btn btn-primary" id="bulk-add">Add ballots</button></div>
+        <h3 class="sub-h">Import a CSV file</h3>
+        <p class="muted small">One ranking per row: a count, then every candidate in order. A header row is optional.<br><code>count,1st,2nd,…</code></p>
+        <label class="btn btn-sm file-btn"><input type="file" id="csv-file" accept=".csv,text/csv,text/plain" class="sr-only" />Choose CSV file…</label>
+        <div class="error" id="csv-error" role="alert"></div>
       </details>
       <details class="card" id="manage-panel">
         <summary>Manage election</summary>
@@ -1201,6 +1226,13 @@ async function renderResults(id, { keep = false } = {}) {
         <div class="actions">
           <button class="btn" id="copy-link">Copy voting link</button>
           <button class="btn btn-danger" id="reset">Clear all ballots</button>
+        </div>
+        <h3 class="sub-h">Export</h3>
+        <div class="actions export-links">
+          <a class="btn btn-sm" href="/api/elections/${id}/export/ballots.csv" download>Ballots CSV</a>
+          <a class="btn btn-sm" href="/api/elections/${id}/export/results.csv" download>Results CSV</a>
+          <a class="btn btn-sm" href="/api/elections/${id}/export/results.json" download>Results JSON</a>
+          <a class="btn btn-sm btn-primary" href="#/e/${id}/report">Printable report</a>
         </div>
       </details>
     </section>`;
@@ -1262,6 +1294,7 @@ async function renderResults(id, { keep = false } = {}) {
     const a = saved.anchor && document.getElementById(saved.anchor);
     scrollTo(0, a ? scrollY + a.getBoundingClientRect().top - saved.anchorTop : saved.y);
   }
+  bindCsvImport(id, C);
   document.getElementById("copy-link").onclick = async () => {
     try { await navigator.clipboard.writeText(`${location.origin}/#/e/${id}/vote`); toast("Link copied"); }
     catch { toast("Couldn't copy. Select the link and copy it manually.", true); }
