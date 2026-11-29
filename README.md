@@ -49,7 +49,7 @@ Open **Pre-viva check** (link on the home page, or `#/check`). It shows this lap
 - **Receipts and audit log** (teaching demonstration, not production cryptography): ballot k gets receipt g^k mod p; Fermat's little theorem reduces huge exponents mod p − 1, with a square-and-multiply worked example; voters can paste a receipt to confirm their ballot is counted; a SHA-256 hash-chained, append-only log records every change to the ballot box.
 - **Real-world scenarios** on the home page, each with the everyday problem it models.
 - **Import and export**: upload ballots as CSV (`count,1st,2nd,…`); download ballots CSV, results CSV, results JSON, or a one-page printable report (print or save as PDF).
-- **Live voting** (results refresh every 3 seconds, QR code), **presentation mode** (P), **story mode** (six slides, arrow keys, N for notes, speaker window), and a **syllabus coverage** panel showing which units the sections on screen use.
+- **Live voting** (results refresh every 3 seconds, QR code), **presentation mode** (P), **story mode** (nine illustrated chapters for any election: the question, the ballots, one chapter per rule with its own chart, the tournament graph, the verdict, fragility and proof; arrow keys or the dots to move, N for notes, speaker window), and a **syllabus coverage** panel showing which units the sections on screen use.
 - Light and dark themes, keyboard access everywhere, WCAG AA contrast, reduced-motion support; axe-core reports 0 violations.
 
 ### What the receipts are not
@@ -60,13 +60,13 @@ Receipts use a small public prime (p = 10007) and generator (g = 5), so anyone c
 
 Before starting: run the pre-viva check, press **P** for presentation mode, and open the bare address so the welcome page is on screen as the audience sits down.
 
-1. **The problem (1 min).** Home page → **Real-world scenarios** → load *Student project fund (classic paradox)* → **Story mode**. Slides 1–2: 19 students, 4 proposals, 4! = 24 possible rankings, only 4 used.
-2. **Four winners (1 min).** Slide 3: Sports (plurality), Library (Borda), Shuttle (instant runoff), Solar (Condorcet and Copeland). Slide 4: why, one sentence per method.
-3. **Fragility (1.5 min).** Slide 5, then Esc to the results page, step 5: every winner here can be overturned by changing one ballot. Press **Try it** on plurality, then **Move 1 ballot**: the plurality chip flips. Point at the spoiler table: removing Solar (who wins nothing under plurality) changes the plurality winner.
+1. **The problem (1 min).** Home page → **Real-world scenarios** → load *Student project fund (classic paradox)* → **Story mode**. Chapters 1–2: 19 students, 4 proposals, 4! = 24 possible rankings, only 4 used (the ballot piles).
+2. **Four winners (1 min).** Chapters 3–6, one rule each with its chart and a one-sentence reason: Sports (plurality bars), Library (Borda points ladder), Shuttle (instant runoff rounds), Solar (the tournament graph; also Copeland). Chapter 7: four different answers from the same ballots.
+3. **Fragility (1.5 min).** Chapter 8, then Esc to the results page, step 5: every winner here can be overturned by changing one ballot. Press **Try it** on plurality, then **Move 1 ballot**: the plurality chip flips. Point at the spoiler table: removing Solar (who wins nothing under plurality) changes the plurality winner.
 4. **The graph (1.5 min).** Step 4: tap Solar (out-degree 3 = n − 1, the Condorcet winner) and Sports (in-degree 3, the Condorcet loser). **Show the path**: a Hamiltonian path exists in every tournament; read the induction proof.
 5. **A paradox (1 min).** Load *Robotics club president*: Sana wins everything, yet Ananya → Rohit → Vikram → Ananya is a cycle, and the banner says one changed ballot breaks it.
 6. **Live round and receipts (1.5 min).** Turn on **Live voting**, show the QR full screen; evaluators vote and see their receipt. Paste one receipt into **Check a receipt** (step 8) and explain g^k mod p, the primitive-root test, and Fermat reduction.
-7. **Proof of correct counting (0.5 min).** Slide 6 or step 7: nine invariants such as Σ out-degree = Σ in-degree = |E|, re-checked on every load; the counting cards (pigeonhole: ⌈V/n⌉ ≤ the most first choices).
+7. **Proof of correct counting (0.5 min).** Chapter 9 or step 7: nine invariants such as Σ out-degree = Σ in-degree = |E|, re-checked on every load; the counting cards (pigeonhole: ⌈V/n⌉ ≤ the most first choices).
 
 ## Syllabus map: features, units, tests
 
