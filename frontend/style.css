@@ -624,3 +624,12 @@ body {
 .graph-formulas { grid-column: 1 / -1; border-top: 1px solid var(--rule); padding-top: 4px; }
 .stat-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
 .stat .v { word-break: normal; overflow-wrap: anywhere; }
+
+/* Pre-viva check */
+.checklist { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 8px; }
+.checklist li { display: grid; grid-template-columns: 26px 1fr; gap: 8px; align-items: start; }
+.check-qr { display: grid; justify-items: center; text-align: center; align-content: start; }
+.count-badge { display: inline-grid; place-items: center; min-width: 1.8em; height: 1.8em; padding: 0 .4em; margin-left: 6px; border-radius: 999px; background: var(--green-soft); color: var(--green); font: 600 .9rem var(--mono); vertical-align: middle; }
+.device-list { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; font-weight: 500; }
+.live-warn ol { margin: 6px 0 0; padding-left: 1.3em; }
+.live-warn li { margin-bottom: 4px; }

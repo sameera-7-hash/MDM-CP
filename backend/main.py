@@ -13,7 +13,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from . import storage
+from . import devices, storage
 from .demos import DEMOS
 from .story import explain
 from .voting import analyze, validate_ballot
@@ -23,6 +23,17 @@ MAX_BULK_BALLOTS = 10_000
 
 app = FastAPI(title="FairVote", version="1.0.0",
               description="Ranked-choice election analyzer using tournament graphs and combinatorics.")
+
+_own_addresses: list[str] = []
+
+
+@app.middleware("http")
+async def note_devices(request: Request, call_next):
+    """Remember which other devices (phones) reach the server, for the check page."""
+    if not _own_addresses:
+        _own_addresses.extend(lan_addresses() or ["-"])
+    devices.record(request.client.host if request.client else None, _own_addresses)
+    return await call_next(request)
 
 
 # ---------------------------------------------------------------------------
@@ -124,6 +135,12 @@ def health():
 def network(request: Request):
     """LAN addresses, so the results page can show a QR code phones can reach."""
     return {"addresses": lan_addresses(), "port": request.url.port or 80}
+
+
+@app.get("/api/devices")
+def connected_devices():
+    """Other devices seen in the last 10 minutes (addresses masked)."""
+    return {"devices": devices.connected(), "window_seconds": devices.WINDOW}
 
 
 @app.get("/api/elections")

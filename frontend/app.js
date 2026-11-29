@@ -75,6 +75,7 @@ async function route() {
     if (m && m[2] === "vote") await renderVote(m[1]);
     else if (m) await renderResults(m[1]);
     else if (hash === "/about") renderAbout();
+    else if (hash === "/check") await renderCheck();
     else await renderHome();
   } catch (err) {
     app.innerHTML = `<div class="card empty"><h2>Couldn't load this page</h2><p>${esc(err.message)}</p><a class="btn" href="#/">Back to elections</a></div>`;
@@ -193,7 +194,7 @@ async function renderHome() {
       </form>
 
       <div>
-        <h2 style="margin-bottom:.75rem">Try a demo</h2>
+        <div class="section-head" style="margin-bottom:.75rem"><h2 style="margin:0">Try a demo</h2><a class="small" href="#/check">Pre-viva check →</a></div>
         <div class="grid">
           ${demos.map((d) => `
             <button class="card demo-tile" data-demo="${esc(d.key)}">
@@ -907,16 +908,18 @@ function bindIRV(id, r) {
 // Live voting: QR code for the ballot page, results refresh every 3 seconds
 // ---------------------------------------------------------------------------
 
-const QR_SRC = "https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js";
+// Served by this app (frontend/vendor), so the QR code works without internet.
+const QR_SRC = "vendor/qrcode-generator-1.4.4.min.js";
 const QR_SRI = "sha384-mZT2gIty7ZDdOGkxfP6joZcYdMW1Jvj9dRlfpTmaJAKKXTqzygtB22k7FLe+KZC1";
 const LIVE_EVERY = 3000;
 const live = { id: null, timer: null, count: null, checked: null, failed: false };
 
 // Only fetched when a QR code is first needed, so voters' phones never load it.
+// The integrity hash still guards against the vendored file being altered.
 let qrLib;
 const loadQR = () => (qrLib ??= new Promise((resolve, reject) => {
   const s = document.createElement("script");
-  Object.assign(s, { src: QR_SRC, integrity: QR_SRI, crossOrigin: "anonymous", referrerPolicy: "no-referrer" });
+  Object.assign(s, { src: QR_SRC, integrity: QR_SRI });
   s.onload = () => resolve(window.qrcode);
   s.onerror = () => { qrLib = null; reject(new Error("QR library unavailable")); };
   document.head.appendChild(s);
