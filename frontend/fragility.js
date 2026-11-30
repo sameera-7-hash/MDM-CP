@@ -4,20 +4,17 @@
 
 Object.assign(FORMULAS, {
   marginPlurality: { name: "Plurality margin", unit: 1,
-    eq: "min<sub><i>x</i>≠<i>w</i></sub> ⌈ (P(<i>w</i>) − P(<i>x</i>)) / 2 ⌉",
-    why: "One changed ballot can take a first place from w and give it to x, closing the gap by at most 2, and that is achievable." },
-  marginBorda: { name: "Borda margin", unit: 1,
-    eq: "min<sub><i>x</i></sub> min { <i>k</i> : r<sub>(1)</sub> + ⋯ + r<sub>(<i>k</i>)</sub> ≥ B(<i>w</i>) − B(<i>x</i>) },  r<sub><i>b</i></sub> = pts<sub><i>b</i></sub>(<i>w</i>) − pts<sub><i>b</i></sub>(<i>x</i>) + <i>n</i> − 1",
-    why: "Rewriting ballot b as \"x first, w last\" cuts the gap by exactly r_b, the most any rewrite of b can; so use the largest r_b first." },
+    eq: "⌈ (P(<i>w</i>) − P(<i>x</i>)) / 2 ⌉",
+    where: [["<i>w</i>", "the winner"], ["<i>x</i>", "the closest rival"], ["P", "number of first choices"], ["⌈ ⌉", "round up"]],
+    why: "One changed ballot can move a first choice from w to x, closing the gap by 2." },
   marginCondorcet: { name: "Condorcet margin", unit: 1,
-    eq: "min<sub><i>x</i>≠<i>w</i></sub> ⌈ (<i>d</i>[<i>w</i>][<i>x</i>] − <i>d</i>[<i>x</i>][<i>w</i>]) / 2 ⌉",
-    why: "Swapping w and x on one ballot moves that head-to-head count by 2; w stops being the Condorcet winner once any contest is tied." },
-  marginIrv: { name: "Instant-runoff search space", unit: 2,
-    eq: "(changes of size <i>k</i>) = (ways to pick <i>k</i> ballots to remove) × C(<i>n</i>! + <i>k</i> − 1, <i>k</i>)",
-    why: "Instant runoff has no safe shortcut, so every replacement of k ballots is tried for k = 1, 2, … (stars and bars count the new ballots). If the search must stop, the answer is shown as bounds." },
+    eq: "⌈ (<i>d</i>[<i>w</i>][<i>x</i>] − <i>d</i>[<i>x</i>][<i>w</i>]) / 2 ⌉",
+    where: [["<i>w</i>", "the Condorcet winner"], ["<i>x</i>", "the rival in w's closest contest"], ["<i>d</i>[<i>w</i>][<i>x</i>]", "ballots that rank w above x"], ["⌈ ⌉", "round up"]],
+    why: "Swapping w and x on one ballot closes that contest by 2; a tie is enough to stop w beating everyone." },
   cycleBreak: { name: "Breaking a cycle", unit: 1,
-    eq: "min<sub>(<i>a</i>→<i>b</i>) ∈ cycle</sub> ⌈ (<i>d</i>[<i>a</i>][<i>b</i>] − <i>d</i>[<i>b</i>][<i>a</i>]) / 2 ⌉",
-    why: "A cycle needs every edge to keep a strict majority, so tying or reversing its weakest edge is enough, and nothing cheaper works." },
+    eq: "⌈ (<i>d</i>[<i>a</i>][<i>b</i>] − <i>d</i>[<i>b</i>][<i>a</i>]) / 2 ⌉",
+    where: [["<i>a</i> → <i>b</i>", "the weakest arrow in the cycle (smallest lead)"], ["<i>d</i>[<i>a</i>][<i>b</i>]", "ballots that rank a above b"], ["⌈ ⌉", "round up"]],
+    why: "Tying or reversing the weakest arrow breaks the circle." },
 });
 
 const fragile = {};  // per-election simulator state, kept across live refreshes
@@ -57,12 +54,10 @@ async function loadFragility(id, r) {
         <thead><tr><th scope="col">Method</th><th scope="col">Winner</th><th scope="col" class="num">Ballots to change</th><th scope="col">How it was found</th><th scope="col"><span class="sr-only">Simulate</span></th></tr></thead>
         <tbody>${rows}</tbody>
       </table></div>
-      <p class="muted small note">A change replaces one ballot with any full ranking. The winner counts as altered once it is no longer the unique winner (a tie counts).</p>
+      <p class="muted small note">A change replaces one ballot with any full ranking. The winner counts as altered once it is no longer the unique winner (a tie counts). Borda and instant runoff have no short formula: FairVote finds their margins by trying changes, as the table says.</p>
       <div class="formulas two" style="--m:var(--indigo)">
         ${fx("marginPlurality", esc(rob.plurality.formula || "no unique plurality winner"))}
         ${fx("marginCondorcet", esc(rob.condorcet.formula || rob.condorcet.note || ""))}
-        ${fx("marginBorda", esc(rob.borda.formula || "no unique Borda winner"))}
-        ${fx("marginIrv", irv.winner ? `searched every change up to k = ${irv.searched_to} (${irv.evaluations.toLocaleString()} recounts)${irv.exact ? "" : `; the true margin is between ${irv.lower} and ${irv.upper}`}` : "no unique winner")}
         ${cyc ? fx("cycleBreak", `${cyc.cycle.map(esc).join(" → ")}: weakest edge ${esc(cyc.edge[0])} → ${esc(cyc.edge[1])} ${cyc.votes[0]}–${cyc.votes[1]}, ${esc(cyc.formula)}`) : ""}
       </div>
     </div>

@@ -4,17 +4,17 @@
 
 Object.assign(FORMULAS, {
   receipt: { name: "Ballot receipt", unit: 5,
-    eq: "<i>r</i><sub><i>k</i></sub> = <i>g</i><sup><i>k</i></sup> mod <i>p</i>",
-    why: "Ballot number k gets receipt g^k mod p. Because g is a primitive root, g¹, g², …, g^(p−1) are all different." },
-  primitiveRoot: { name: "Primitive root test", unit: 5,
-    eq: "<i>g</i><sup>(<i>p</i>−1)/<i>q</i></sup> ≢ 1 (mod <i>p</i>) for every prime <i>q</i> | <i>p</i> − 1",
-    why: "The order of g divides p − 1; if it were a proper divisor it would divide some (p − 1)/q, so checking each prime q is enough." },
+    eq: "<i>r</i> = <i>g</i><sup><i>k</i></sup> mod <i>p</i>",
+    where: [["<i>r</i>", "the receipt"], ["<i>k</i>", "ballot number (1st ballot, 2nd ballot, …)"], ["<i>g</i>", "5, a fixed base"], ["<i>p</i>", "10007, a prime"], ["mod <i>p</i>", "remainder after dividing by p"]],
+    why: "5 is a primitive root of 10007, so the first p − 1 receipts are all different." },
   fermat: { name: "Fermat's little theorem", unit: 5,
-    eq: "<i>g</i><sup><i>p</i>−1</sup> ≡ 1 (mod <i>p</i>)  ⇒  <i>g</i><sup><i>E</i></sup> ≡ <i>g</i><sup><i>E</i> mod (<i>p</i>−1)</sup> (mod <i>p</i>)",
-    why: "Write E = q(p − 1) + r; then g^E = (g^(p−1))^q · g^r ≡ 1^q · g^r. Huge exponents shrink to below p − 1." },
+    eq: "<i>g</i><sup><i>p</i> − 1</sup> ≡ 1 (mod <i>p</i>)",
+    where: [["<i>g</i>, <i>p</i>", "the base 5 and the prime 10007"], ["≡ (mod <i>p</i>)", "same remainder when divided by p"]],
+    why: "So a huge exponent E can be swapped for the small one, E mod (p − 1), without changing the receipt." },
   receiptPeriod: { name: "Receipts repeat after p − 1 ballots", unit: 3,
-    eq: "<i>r</i><sub><i>k</i> + (<i>p</i>−1)</sub> = <i>r</i><sub><i>k</i></sub>",
-    why: "There are only p − 1 possible receipts, so ballot p must share a receipt with an earlier one (pigeonhole); Fermat says exactly which: ballot 1." },
+    eq: "<i>r</i><sub><i>k</i> + (<i>p</i> − 1)</sub> = <i>r</i><sub><i>k</i></sub>",
+    where: [["<i>r</i><sub><i>k</i></sub>", "receipt of ballot k"], ["<i>p</i> − 1", "10006, the number of different receipts"]],
+    why: "Pigeonhole: with only p − 1 receipts, ballot p must reuse one, and Fermat says it is ballot 1's." },
 });
 
 function auditHTML() {
@@ -34,8 +34,7 @@ async function loadAudit(id) {
       p and g are public and small, so anyone can compute every receipt. A receipt shows that a ballot was counted; it does not keep the ballot secret.</div></div>
     <div class="formulas two" style="--m:var(--stamp)">
       ${fx("receipt", `p = ${a.p}, g = ${a.g}${a.ballots ? `; ballot ${a.ballots} → ${a.g}<sup>${a.ballots}</sup> mod ${a.p} = ${a.latest_receipt}` : ""}`)}
-      ${fx("primitiveRoot", `p − 1 = ${a.p - 1} = ${a.p_minus_1_factors.join(" × ")}: ${a.primitive_root_checks.map((c) => `${a.g}<sup>${c.power}</sup> ≡ ${c.value}`).join(", ")}, none is 1`)}
-      ${fx("fermat", `E = ${f.exponent.toLocaleString()}: E mod ${a.p - 1} = ${f.reduced}, and ${a.g}<sup>E</sup> ≡ ${f.direct} = ${a.g}<sup>${f.reduced}</sup> mod ${a.p} (check: ${a.g}<sup>${a.p - 1}</sup> ≡ ${f.fermat_check})`)}
+      ${fx("fermat", `${a.g}<sup>${a.p - 1}</sup> mod ${a.p} = ${f.fermat_check}; for E = ${f.exponent.toLocaleString()}, E mod ${a.p - 1} = ${f.reduced}, so ${a.g}<sup>E</sup> mod ${a.p} = ${a.g}<sup>${f.reduced}</sup> mod ${a.p} = ${f.direct}`)}
       ${fx("receiptPeriod", `${(a.p - 1).toLocaleString()} distinct receipts; ballot ${a.p.toLocaleString()} would repeat ballot 1's receipt ${a.g}`)}
     </div>
     <details class="proof">
@@ -72,7 +71,7 @@ async function loadAudit(id) {
             <td class="mono" title="${x.hash}">${short(x.hash)}</td></tr>`).join("")}</tbody>
         </table></div>
         ${a.log.length > 8 ? `<p class="muted small note">Showing the last 8 of ${a.log.length} entries.</p>` : ""}` : `<p class="muted small">No ballots yet.</p>`}
-        <p class="muted small note">h<sub>i</sub> = SHA-256(h<sub>i−1</sub> ‖ entry<sub>i</sub>). Changing any past entry changes every hash after it.</p>
+        <p class="muted small note">Each running hash = SHA-256(previous hash + this entry), so changing any past entry changes every hash after it.</p>
       </div>
     </div>`;
 

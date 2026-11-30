@@ -481,84 +481,88 @@ async function renderVote(id) {
 
 const FORMULAS = {
   plurality: { name: "Plurality score", unit: 2,
-    eq: "P(<i>c</i>) = Σ<sub><i>b</i>∈<i>B</i></sub> [ <i>b</i><sub>1</sub> = <i>c</i> ]",
-    why: "Each ballot b gives one point to its first choice b₁. The bracket is 1 when true and 0 otherwise; the largest P(c) wins." },
+    eq: "P(<i>c</i>) = N<sub>1</sub>(<i>c</i>)",
+    where: [["P(<i>c</i>)", "plurality score of candidate c"], ["N<sub>1</sub>(<i>c</i>)", "number of ballots that rank c first"]],
+    why: "Only first choices count. The highest P(c) wins." },
   borda: { name: "Borda score", unit: 2,
-    eq: "B(<i>c</i>) = Σ<sub><i>b</i>∈<i>B</i></sub> ( <i>n</i> − 1 − pos<sub><i>b</i></sub>(<i>c</i>) )",
-    why: "pos_b(c) is c's place on ballot b, counting from 0, so first place earns n − 1 points and last place earns 0." },
+    eq: "B(<i>c</i>) = Σ (<i>n</i> − <i>k</i>)",
+    where: [["B(<i>c</i>)", "Borda score of candidate c"], ["<i>n</i>", "number of candidates"], ["<i>k</i>", "c's position on a ballot (1 = first)"], ["Σ", "add up over every ballot"]],
+    why: "First place earns n − 1 points and last place earns 0. The highest B(c) wins." },
   bordaTotal: { name: "Borda total", unit: 2,
-    eq: "Σ<sub><i>c</i></sub> B(<i>c</i>) = <i>v</i> · <i>n</i>(<i>n</i> − 1) / 2",
-    why: "Every ballot hands out 0 + 1 + … + (n − 1) points, an arithmetic series." },
-  topTwo: { name: "Top-two support", unit: 2,
-    eq: "T<sub>2</sub>(<i>c</i>) = | { <i>b</i> ∈ <i>B</i> : pos<sub><i>b</i></sub>(<i>c</i>) ≤ 1 } |",
-    why: "How many ballots put c first or second. It is why Borda can reward a candidate few people rank first." },
-  majority: { name: "Majority threshold", unit: 2,
+    eq: "Σ B(<i>c</i>) = <i>v</i> · <i>n</i>(<i>n</i> − 1) / 2",
+    where: [["Σ B(<i>c</i>)", "all Borda scores added together"], ["<i>v</i>", "number of ballots"], ["<i>n</i>", "number of candidates"]],
+    why: "Every ballot hands out 0 + 1 + … + (n − 1) = n(n − 1)/2 points." },
+  majority: { name: "Majority needed", unit: 2,
     eq: "<i>m</i> = ⌊ <i>v</i> / 2 ⌋ + 1",
-    why: "Instant runoff stops as soon as one candidate holds at least m of the v ballots, which is more than half." },
-  irvElim: { name: "Runoff elimination", unit: 2,
-    eq: "<i>x</i><sub>out</sub> = argmin<sub><i>c</i></sub> count<sub><i>r</i></sub>(<i>c</i>)",
-    why: "Otherwise the candidate with the fewest votes in round r is removed and each of their ballots moves to its next surviving choice. Ties for last go to the lowest Borda score." },
-  pairwise: { name: "Pairwise matrix", unit: 6,
-    eq: "<i>d</i>[<i>x</i>][<i>y</i>] = | { <i>b</i> ∈ <i>B</i> : <i>x</i> ≻<sub><i>b</i></sub> <i>y</i> } |",
-    why: "The number of ballots that rank x above y: the weighted adjacency matrix of the preference digraph." },
-  complement: { name: "Pair completeness", unit: 6,
+    where: [["<i>m</i>", "votes needed to win"], ["<i>v</i>", "number of ballots"], ["⌊ ⌋", "round down"]],
+    why: "Instant runoff stops as soon as someone has m votes, which is more than half." },
+  complement: { name: "Head-to-head counts", unit: 6,
     eq: "<i>d</i>[<i>x</i>][<i>y</i>] + <i>d</i>[<i>y</i>][<i>x</i>] = <i>v</i>",
-    why: "Every voter ranks one of the two above the other, so opposite cells always add up to the number of ballots." },
-  edge: { name: "Majority edge", unit: 6,
-    eq: "<i>x</i> → <i>y</i> ⇔ <i>d</i>[<i>x</i>][<i>y</i>] &gt; <i>d</i>[<i>y</i>][<i>x</i>]",
-    why: "Draw an edge from x to y when a majority prefers x. With no ties every pair gets exactly one edge, which makes a tournament." },
-  degree: { name: "Out-degree and in-degree", unit: 6,
-    eq: "deg<sup>+</sup>(<i>x</i>) = | { <i>y</i> : <i>x</i> → <i>y</i> } |,  deg<sup>−</sup>(<i>x</i>) = | { <i>y</i> : <i>y</i> → <i>x</i> } |",
-    why: "Out-degree counts head-to-head wins; in-degree counts losses." },
-  handshake: { name: "Handshake lemma for digraphs", unit: 6,
-    eq: "Σ<sub><i>x</i></sub> deg<sup>+</sup>(<i>x</i>) = Σ<sub><i>x</i></sub> deg<sup>−</sup>(<i>x</i>) = |<i>E</i>|",
-    why: "Each edge adds one to exactly one out-degree and one in-degree." },
-  condorcet: { name: "Condorcet winner and loser", unit: 6,
-    eq: "deg<sup>+</sup>(<i>c</i>) = <i>n</i> − 1   (loser: deg<sup>−</sup>(<i>c</i>) = <i>n</i> − 1)",
-    why: "A Condorcet winner beats all n − 1 rivals head-to-head; a Condorcet loser loses to all of them." },
+    where: [["<i>d</i>[<i>x</i>][<i>y</i>]", "number of ballots that rank x above y"], ["<i>v</i>", "number of ballots"]],
+    why: "Every voter puts one of the two above the other." },
+  edge: { name: "Majority arrow", unit: 6,
+    eq: "<i>x</i> → <i>y</i>  when  <i>d</i>[<i>x</i>][<i>y</i>] &gt; <i>d</i>[<i>y</i>][<i>x</i>]",
+    where: [["<i>x</i> → <i>y</i>", "x beats y head to head (an arrow in the graph)"], ["<i>d</i>[<i>x</i>][<i>y</i>]", "number of ballots that rank x above y"]],
+    why: "Draw the arrow towards the loser of each contest." },
+  condorcet: { name: "Condorcet winner", unit: 6,
+    eq: "deg<sup>+</sup>(<i>c</i>) = <i>n</i> − 1",
+    where: [["deg<sup>+</sup>(<i>c</i>)", "out-degree: number of rivals c beats (arrows leaving c)"], ["<i>n</i> − 1", "number of rivals"]],
+    why: "A Condorcet winner beats every rival. It may not exist." },
+  handshake: { name: "Handshake lemma", unit: 6,
+    eq: "Σ deg<sup>+</sup> = Σ deg<sup>−</sup> = |<i>E</i>|",
+    where: [["deg<sup>+</sup>, deg<sup>−</sup>", "wins and losses of a candidate"], ["Σ", "add up over all candidates"], ["|<i>E</i>|", "number of arrows (edges)"]],
+    why: "Each arrow is one win for one candidate and one loss for another." },
+  copeland: { name: "Copeland score", unit: 6,
+    eq: "Cop(<i>x</i>) = deg<sup>+</sup>(<i>x</i>) − deg<sup>−</sup>(<i>x</i>)",
+    where: [["deg<sup>+</sup>(<i>x</i>)", "contests x wins"], ["deg<sup>−</sup>(<i>x</i>)", "contests x loses"]],
+    why: "Wins minus losses; the highest score wins. A tied contest counts for neither." },
   cycle: { name: "Directed cycle", unit: 6,
     eq: "<i>x</i><sub>1</sub> → <i>x</i><sub>2</sub> → ⋯ → <i>x</i><sub><i>k</i></sub> → <i>x</i><sub>1</sub>",
-    why: "The majority preference goes round in a circle, so it is not transitive (the Condorcet paradox)." },
-  copelandDiff: { name: "Copeland ranking (graph-based)", unit: 6,
-    eq: "Cop<sub>±</sub>(<i>x</i>) = deg<sup>+</sup>(<i>x</i>) − deg<sup>−</sup>(<i>x</i>)",
-    why: "Head-to-head wins minus losses; a tied pair counts for neither. It equals 2·Cop(x) − (n − 1), so it ranks candidates exactly as the Copeland score below does." },
-  copeland: { name: "Copeland score", unit: 6,
-    eq: "Cop(<i>x</i>) = deg<sup>+</sup>(<i>x</i>) + ½ · ties(<i>x</i>)",
-    why: "Wins plus half a point per tied pair. The Smith set is always a prefix of the Copeland ranking, so only prefixes need checking." },
-  smith: { name: "Smith set", unit: 6,
-    eq: "smallest <i>S</i> ≠ ∅ with ∀<i>s</i> ∈ <i>S</i>, ∀<i>t</i> ∉ <i>S</i> : <i>s</i> → <i>t</i>",
-    why: "The smallest group of candidates in which every member beats everyone outside it." },
-  hamiltonian: { name: "Hamiltonian path (Rédei)", unit: 6,
-    eq: "<i>v</i><sub>1</sub> → <i>v</i><sub>2</sub> → ⋯ → <i>v</i><sub><i>n</i></sub>",
-    why: "Every tournament has a path through all vertices. Insert each new vertex just before the first one it beats; that insertion is the induction proof." },
+    where: [["→", "beats head to head"], ["<i>k</i>", "number of candidates in the circle"]],
+    why: "The majorities go round in a circle (the Condorcet paradox), so nobody beats everyone." },
+  hamiltonian: { name: "Hamiltonian path", unit: 6,
+    eq: "<i>x</i><sub>1</sub> → <i>x</i><sub>2</sub> → ⋯ → <i>x</i><sub><i>n</i></sub>",
+    where: [["→", "beats head to head"], ["<i>x</i><sub>1</sub> … <i>x</i><sub><i>n</i></sub>", "every candidate, each exactly once"]],
+    why: "Rédei's theorem: every tournament has such a path, a ranking in which each candidate beats the next." },
   factorial: { name: "Possible rankings", unit: 2,
-    eq: "<i>n</i>! = <i>n</i> · (<i>n</i> − 1) ⋯ 2 · 1",
-    why: "The number of ways to order n candidates (permutations)." },
-  stars: { name: "Ballot profiles", unit: 2,
-    eq: "C(<i>n</i>! + <i>v</i> − 1, <i>v</i>)",
-    why: "Balls and bins (stars and bars): v identical voters dropped into n! ranking types." },
+    eq: "<i>n</i>! = <i>n</i> × (<i>n</i> − 1) × ⋯ × 1",
+    where: [["<i>n</i>", "number of candidates"]],
+    why: "The number of different ways to order n candidates." },
   pairs: { name: "Head-to-head contests", unit: 2,
     eq: "C(<i>n</i>, 2) = <i>n</i>(<i>n</i> − 1) / 2",
-    why: "Unordered pairs of candidates: each pair meets once." },
+    where: [["<i>n</i>", "number of candidates"], ["C(<i>n</i>, 2)", "number of pairs"]],
+    why: "Each pair of candidates meets once." },
   tournaments: { name: "Possible tournaments", unit: 2,
     eq: "2<sup>C(<i>n</i>, 2)</sup>",
-    why: "Each of the C(n, 2) edges can point either way." },
-  pigeonhole: { name: "Pigeonhole: repeated ballots", unit: 3,
-    eq: "<i>V</i> &gt; <i>n</i>! ⇒ two ballots are identical;  some ranking is cast ≥ ⌈ <i>V</i> / <i>n</i>! ⌉ times",
-    why: "n! rankings are the pigeonholes and the V ballots are the pigeons. More pigeons than holes forces a shared hole." },
+    where: [["C(<i>n</i>, 2)", "number of contests"], ["2", "each contest's arrow can point either way"]],
+    why: "Every possible pattern of head-to-head results." },
+  doubleCount: { name: "Pairwise preferences counted", unit: 1,
+    eq: "total = <i>v</i> × C(<i>n</i>, 2)",
+    where: [["<i>v</i>", "number of ballots"], ["C(<i>n</i>, 2)", "number of pairs; each ballot gives one preference per pair"]],
+    why: "Counting by ballots and by matrix cells must give the same total." },
+  pigeonhole: { name: "Pigeonhole: repeated rankings", unit: 3,
+    eq: "<i>v</i> &gt; <i>n</i>!  ⇒  some ranking repeats",
+    where: [["<i>v</i>", "number of ballots (pigeons)"], ["<i>n</i>!", "number of possible rankings (holes)"]],
+    why: "More pigeons than holes forces two into the same hole." },
   pigeonholeFirst: { name: "Pigeonhole: first choices", unit: 3,
-    eq: "max<sub><i>c</i></sub> P(<i>c</i>) ≥ ⌈ <i>V</i> / <i>n</i> ⌉",
-    why: "V first choices shared among n candidates: if every candidate had fewer than V/n, the total would be below V." },
+    eq: "max P(<i>c</i>) ≥ ⌈ <i>v</i> / <i>n</i> ⌉",
+    where: [["max P(<i>c</i>)", "the most first choices any candidate has"], ["<i>v</i>", "number of ballots"], ["<i>n</i>", "number of candidates"], ["⌈ ⌉", "round up"]],
+    why: "If every candidate had fewer than v/n first choices, they could not add up to v." },
   inclusionExclusion: { name: "Inclusion–exclusion", unit: 3,
-    eq: "|¬A ∩ ¬B| = <i>n</i>! − |A| − |B| + |A ∩ B| = <i>n</i>! − 2(<i>n</i> − 1)! + (<i>n</i> − 2)!",
-    why: "A = rankings with X first, B = rankings with Y last. Subtracting both removes the rankings with X first and Y last twice, so add them back once." },
+    eq: "|A ∪ B| = |A| + |B| − |A ∩ B|",
+    where: [["A", "rankings with X first"], ["B", "rankings with Y last"], ["|A|", "how many rankings are in A"], ["∪, ∩", "in either set, in both sets"]],
+    why: "Adding |A| and |B| counts the rankings in both twice, so subtract them once." },
   derangement: { name: "Derangements", unit: 3,
-    eq: "D<sub><i>n</i></sub> = <i>n</i>! Σ<sub><i>k</i>=0</sub><sup><i>n</i></sup> (−1)<sup><i>k</i></sup> / <i>k</i>!  ≈ <i>n</i>! / e",
-    why: "Rankings that put no candidate in the same place as a reference ranking: inclusion–exclusion over the n fixed points." },
-  doubleCount: { name: "Double counting", unit: 1,
-    eq: "Σ<sub><i>x</i>≠<i>y</i></sub> <i>d</i>[<i>x</i>][<i>y</i>] = <i>v</i> · C(<i>n</i>, 2)",
-    why: "Counting pairwise preferences by matrix cells and by ballots must give the same total." },
+    eq: "D<sub><i>n</i></sub> ≈ <i>n</i>! / e",
+    where: [["D<sub><i>n</i></sub>", "rankings that put no candidate in the same place as a reference ranking"], ["e", "≈ 2.718"]],
+    why: "About 37% of all rankings disagree with the reference in every position." },
 };
+
+// "where" list: what every symbol in a formula stands for.
+function whereList(f) {
+  return f.where ? `<dl class="f-where">${f.where.map(([sym, meaning]) =>
+    `<div><dt class="math">${sym}</dt><dd>${esc(meaning)}</dd></div>`).join("")}</dl>` : "";
+}
 
 // A formula box. `here` is HTML that is already escaped: the formula with this
 // election's numbers plugged in.
@@ -566,6 +570,7 @@ function fx(key, here = "") {
   const f = FORMULAS[key];
   return `<div class="formula">
     <div class="f-eq math" role="math" aria-label="${esc(f.name)}">${f.eq}</div>
+    ${whereList(f)}
     <p class="f-why">${esc(f.why)}</p>
     ${here ? `<p class="f-here"><span>Here</span>${here}</p>` : ""}
   </div>`;
@@ -575,15 +580,14 @@ function fx(key, here = "") {
 function insightCards(ins) {
   if (!ins) return "";
   const ph = ins.pigeonhole, ie = ins.inclusion_exclusion, de = ins.derangements;
-  const series = [...Array(de.n + 1).keys()].map((kk) => (kk === 0 ? "1" : `${kk % 2 ? "−" : "+"} 1/${kk}!`)).join(" ");
   const ballots = (x) => `${x} of ${ph.voters} cast ballot${ph.voters === 1 ? "" : "s"}`;
   return `
     <h3 class="sub-h">What the counting guarantees about these ballots</h3>
     <div class="formulas two" style="--m:var(--m-borda)">
-      ${fx("pigeonhole", `n! = ${ph.rankings} rankings, V = ${ph.voters}: ${ph.repeat_forced ? `${ph.voters} &gt; ${ph.rankings}, so a repeat is forced` : `${ph.voters} ≤ ${ph.rankings}, so no repeat is forced`}; bound ⌈${ph.voters} / ${ph.rankings}⌉ = ${ph.ranking_bound}, actual maximum ${ph.ranking_max} (${ph.ranking_max_example.map(esc).join(" › ")})`)}
-      ${fx("pigeonholeFirst", `⌈${ph.voters} / ${ph.n}⌉ = ${ph.first_bound} ≤ actual maximum ${ph.first_max} (${ph.first_max_candidates.map(esc).join(", ")})`)}
-      ${fx("inclusionExclusion", `X = ${esc(ie.x)} (Borda first), Y = ${esc(ie.y)} (Borda last): ${ie.total} − ${ie.x_first} − ${ie.y_last} + ${ie.both} = ${ie.count} of ${ie.total} rankings; ${ballots(ie.cast)} qualify`)}
-      ${fx("derangement", `reference = Borda order ${de.reference.map(esc).join(" › ")}: D<sub>${de.n}</sub> = ${de.total}(${series}) = ${de.d_n} of ${de.total} rankings (${(100 * de.fraction).toFixed(1)}%); ${ballots(de.cast)} disagree in every position (${de.expected_if_random.toFixed(1)} expected if ballots were random)`)}
+      ${fx("pigeonhole", `v = ${ph.voters}, n! = ${ph.rankings}: ${ph.repeat_forced ? `${ph.voters} &gt; ${ph.rankings}, so a repeat is guaranteed` : `${ph.voters} ≤ ${ph.rankings}, so no repeat is guaranteed`}. The most common ranking was cast ${ph.ranking_max} time${ph.ranking_max === 1 ? "" : "s"}.`)}
+      ${fx("pigeonholeFirst", `⌈${ph.voters} / ${ph.n}⌉ = ${ph.first_bound} ≤ ${ph.first_max} (${ph.first_max_candidates.map(esc).join(", ")})`)}
+      ${fx("inclusionExclusion", `X = ${esc(ie.x)}, Y = ${esc(ie.y)}: |A ∪ B| = ${ie.x_first} + ${ie.y_last} − ${ie.both} = ${ie.x_first + ie.y_last - ie.both}, so ${ie.total} − ${ie.x_first + ie.y_last - ie.both} = ${ie.count} rankings have X not first and Y not last; ${ballots(ie.cast)} are among them`)}
+      ${fx("derangement", `reference = Borda order ${de.reference.map(esc).join(" › ")}: D<sub>${de.n}</sub> = ${de.d_n} ≈ ${de.total} / 2.718 = ${(de.total / Math.E).toFixed(1)}; ${ballots(de.cast)} disagree in every position`)}
     </div>`;
 }
 
@@ -1218,21 +1222,16 @@ async function renderResults(id, { keep = false } = {}) {
   const focus = t.condorcet_winner || ps[0]?.[0] || C[0];
   const cop = Object.entries(t.copeland).sort((a, b) => b[1] - a[1]);
   const here = {
-    plurality: `P(${esc(ps[0]?.[0] ?? "")}) = ${ps[0]?.[1] ?? 0};  Σ P = ${ps.map((x) => x[1]).join(" + ")} = ${v} = v`,
+    plurality: `P(${esc(ps[0]?.[0] ?? "")}) = ${ps[0]?.[1] ?? 0}, the most first choices of ${v} ballots`,
     borda: `n = ${nc}, so places earn ${[...Array(nc).keys()].reverse().join(", ")} points;  B(${esc(bs[0]?.[0] ?? "")}) = ${bs[0]?.[1] ?? 0}`,
     bordaTotal: `${bs.map((x) => x[1]).join(" + ")} = ${v} · ${nc} · ${nc - 1} / 2 = ${(v * nc * (nc - 1)) / 2}`,
     majority: `m = ⌊${v} / 2⌋ + 1 = ${maj}`,
-    irvElim: rounds.filter((x) => x.eliminated).map((x, i) => `round ${i + 1}: ${esc(x.eliminated)} (${x.counts[x.eliminated]})`).join(";  ") || "nobody: a majority in round 1",
-    pairwise: e0 ? `d[${esc(e0.from)}][${esc(e0.to)}] = ${e0.for}` : "",
-    complement: e0 ? `${e0.for} + ${e0.against} = ${v} = v` : "",
+    complement: e0 ? `d[${esc(e0.from)}][${esc(e0.to)}] + d[${esc(e0.to)}][${esc(e0.from)}] = ${e0.for} + ${e0.against} = ${v}` : "",
     edge: e0 ? `${e0.for} &gt; ${e0.against}, so ${esc(e0.from)} → ${esc(e0.to)}` : "every pair is tied",
-    degree: `deg⁺(${esc(focus)}) = ${t.out_degree[focus]},  deg⁻(${esc(focus)}) = ${t.in_degree[focus]}`,
     handshake: `${Object.values(t.out_degree).reduce((a, b) => a + b, 0)} = ${Object.values(t.in_degree).reduce((a, b) => a + b, 0)} = ${E}`,
     condorcet: t.condorcet_winner ? `deg⁺(${esc(t.condorcet_winner)}) = ${nc - 1} = n − 1` : `no vertex has deg⁺ = ${nc - 1}`,
-    cycle: t.cycles.length ? t.cycles[0].map(esc).join(" → ") : "none: the majority relation is transitive here",
-    copeland: cop.map(([c, s]) => `${esc(c)} ${s}`).join(", "),
+    cycle: t.cycles.length ? t.cycles[0].map(esc).join(" → ") : "none in this election",
     copelandDiff: r.copeland ? r.copeland.ranking.map((c) => `${esc(c)} ${t.out_degree[c]} − ${t.in_degree[c]} = ${String(r.copeland.scores[c]).replace("-", "−")}`).join(";  ") : "",
-    smith: `S = { ${t.smith_set.map(esc).join(", ")} }`,
     hamiltonian: t.hamiltonian_path ? t.hamiltonian_path.map(esc).join(" → ") : "needs a tournament with no tied pairs",
   };
 
@@ -1242,7 +1241,7 @@ async function renderResults(id, { keep = false } = {}) {
       <div class="card" style="--m:var(--m-borda)"><h3>Borda count</h3>${fx("borda", here.borda)}${bars(r.borda.scores, r.borda.winners, "var(--m-borda)")}${fx("bordaTotal", here.bordaTotal)}</div>
     </div>
     <div class="card irv-card" style="--m:var(--m-irv)"><h3>Instant runoff, round by round</h3>
-      <div class="formulas two">${fx("majority", here.majority)}${fx("irvElim", here.irvElim)}</div>
+      <div class="formulas two">${fx("majority", here.majority)}</div>
       ${irvStepper(r, C)}</div>`;
 
   const graph = `
@@ -1256,30 +1255,30 @@ async function renderResults(id, { keep = false } = {}) {
       <div class="graph-formulas">
         <h3 class="sub-h">Formulas used in this graph</h3>
         <div class="formulas two" style="--m:var(--indigo)">
-          ${fx("edge", here.edge)}${fx("degree", here.degree)}${fx("handshake", here.handshake)}${fx("condorcet", here.condorcet)}
-          ${fx("cycle", here.cycle)}${fx("copelandDiff", here.copelandDiff)}${fx("copeland", here.copeland)}${fx("smith", here.smith)}${fx("hamiltonian", here.hamiltonian)}
+          ${fx("edge", here.edge)}${fx("condorcet", here.condorcet)}${fx("copeland", here.copelandDiff)}
+          ${fx("handshake", here.handshake)}${fx("cycle", here.cycle)}${fx("hamiltonian", here.hamiltonian)}
         </div>
       </div>
     </div>
     <div class="card" style="--m:var(--indigo)"><h3>Pairwise preference matrix</h3>
-      <div class="formulas two">${fx("pairwise", here.pairwise)}${fx("complement", here.complement)}</div>
+      <div class="formulas two">${fx("complement", here.complement)}</div>
       ${matrix}</div>`;
 
   const stat = (label, value, key, plug, count = true) => `
     <div class="stat"><div class="k">${label}</div>
       <div class="v"${count && Number.isSafeInteger(value) ? ` data-count="${value}"` : ""}>${typeof value === "number" ? value.toLocaleString() : esc(value)}</div>
       <div class="f math">${FORMULAS[key].eq}${plug ? ` = ${plug}` : ""}</div>
+      ${whereList(FORMULAS[key])}
       <div class="e">${esc(FORMULAS[key].why)}</div></div>`;
   const counting = `
     <div class="stat-grid">
-      ${stat("Possible rankings", k.possible_rankings, "factorial", `${nc}!`)}
-      ${stat("Possible election outcomes", k.ballot_profiles, "stars", `C(${k.possible_rankings.toLocaleString()} + ${v} − 1, ${v})`, false)}
+      ${stat("Possible rankings", k.possible_rankings, "factorial", [...Array(nc).keys()].map((i) => nc - i).join(" × "))}
       ${stat("Head-to-head contests", k.pairwise_contests, "pairs", `${nc} · ${nc - 1} / 2`)}
       ${stat("Possible tournaments", k.possible_tournaments, "tournaments", `2<sup>${k.pairwise_contests}</sup>`)}
       ${stat("Pairwise preferences counted", v * k.pairwise_contests, "doubleCount", `${v} × ${k.pairwise_contests}`)}
     </div>
     ${insightCards(r.counting_insights)}
-    <p class="muted small note">Only ${k.distinct_rankings_used} of the ${k.possible_rankings.toLocaleString()} possible rankings were actually used. "Possible election outcomes" counts distinct anonymous ballot profiles: ${v} identical voters (balls) dropped into ${k.possible_rankings.toLocaleString()} ranking types (bins). The exact number has ${k.ballot_profiles_digits} digit${k.ballot_profiles_digits === 1 ? "" : "s"}.</p>`;
+    <p class="muted small note">Only ${k.distinct_rankings_used} of the ${k.possible_rankings.toLocaleString()} possible rankings were actually used.</p>`;
 
   const proofs = `
     <div class="card"><ul class="checks">${r.verification.map((c, i) => `
@@ -1339,7 +1338,7 @@ async function renderResults(id, { keep = false } = {}) {
 
     ${v ? `
     ${step("why", ++n, r.methods_agree ? "Why do the methods agree?" : "Why do the methods disagree?", story,
-      { sub: "Generated from these ballots: every number below comes from the tables further down.", after: `<div class="formulas two" style="--m:var(--indigo)">${fx("condorcet", here.condorcet)}${fx("topTwo")}</div>`, tags: [
+      { sub: "Generated from these ballots: every number below comes from the tables further down.", tags: [
         [6, "“Loses every head-to-head contest” means in-degree n − 1 in the tournament graph; a Condorcet winner has out-degree n − 1."]] })}
 
     ${step("counted", ++n, "How each method counted", counted, { tags: [
@@ -1449,7 +1448,7 @@ function renderAbout() {
       <h2>1. Counting methods</h2>
       <ul>
         <li><strong>Plurality:</strong> the candidate with the most first choices wins. Ignores everything below rank 1.</li>
-        <li><strong>Borda count:</strong> with n candidates, rank i (from 0) earns n − 1 − i points.</li>
+        <li><strong>Borda count:</strong> with n candidates, position k (1 = first) earns n − k points.</li>
         <li><strong>Instant runoff:</strong> repeatedly eliminate the candidate with the fewest first choices and transfer those ballots, until someone holds a majority.</li>
         <li><strong>Condorcet:</strong> the winner must beat every other candidate head-to-head. Sometimes no such candidate exists.</li>
       </ul>
@@ -1460,13 +1459,11 @@ function renderAbout() {
         <li>A Condorcet winner is a vertex with out-degree n − 1.</li>
         <li>A Condorcet paradox is a directed cycle, such as Poha → Upma → Idli → Poha.</li>
         <li>Rédei's theorem: every tournament has a Hamiltonian path. The proof by induction is constructive, and FairVote runs it.</li>
-        <li>The Smith set is the smallest group of candidates who each beat everyone outside it.</li>
       </ul>
 
       <h2>3. Counting (Unit 2)</h2>
       <ul>
         <li>There are n! possible rankings of n candidates (permutations).</li>
-        <li>With v voters, the number of distinct anonymous ballot profiles is C(n! + v − 1, v), the balls-and-bins formula.</li>
         <li>There are C(n, 2) head-to-head contests and 2^C(n, 2) possible tournaments.</li>
       </ul>
 
@@ -1474,8 +1471,8 @@ function renderAbout() {
       <p>Every results page re-checks invariants that must hold for any valid set of ballots: plurality votes sum to v; Borda points sum to v·n(n−1)/2; d[a][b] + d[b][a] = v for every pair; double counting gives v·C(n, 2) pairwise preferences; and out-degrees and in-degrees both sum to the number of edges.</p>
 
       <h2 id="formula-sheet">5. Formula sheet</h2>
-      <p class="muted">Every formula FairVote uses, grouped by syllabus unit. On a results page each one also appears next to the result it produces, with that election's numbers plugged in.</p>
-      ${[2, 6, 1].map((u) => `
+      <p class="muted">Every formula FairVote shows, grouped by syllabus unit, with what each symbol means. On a results page each one also appears next to the result it produces, with that election's numbers plugged in.</p>
+      ${[2, 3, 5, 6, 1].map((u) => `
         <h3 class="sheet-h"><span class="unit-chip" data-unit="${u}">${UNITS[u]}</span></h3>
         <div class="formulas sheet">${Object.entries(FORMULAS).filter(([, f]) => f.unit === u).map(([key, f]) => `
           <div class="sheet-item"><div class="sheet-name">${esc(f.name)}</div>${fx(key)}</div>`).join("")}
